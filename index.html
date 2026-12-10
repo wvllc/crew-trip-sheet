@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1d3f5e">
 </head><body>
-<script>window.TS_BUILD="20261210092411";</script>
+<script>window.TS_BUILD="20261210092719";</script>
 <title>Crew Trip Sheet</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2277,10 +2277,10 @@ function reportData(t) {
 // By day: every leg and refuel event for the day, one line each.
 function byDayLegs(t, duty) {
   const z = ms => ms != null ? rZ(ms) : "—", items = [];
-  const fuelLine = (where, a, b, note) => '<li class="fuel">Refuel ' + esc(where || "") + ' <span class="mono">' + esc(z(a) + "–" + z(b)) + (a != null && b != null ? " (" + dur((b - a) / 60000) + ")" : "") + "</span>" + (note && note.trim() ? " · " + esc(note.trim().replace(/\n/g, "; ")) : "") + "</li>";
+  const fuelLine = (where, a, b, note) => '<li class="fuel">Refuel ' + esc(where || "") + ' <span class="mono">' + esc(a == null && b == null ? "times not set" : z(a) + "–" + z(b)) + (a != null && b != null ? " (" + dur((b - a) / 60000) + ")" : "") + "</span>" + (note && note.trim() ? " · " + esc(note.trim().replace(/\n/g, "; ")) : "") + "</li>";
   duty.legs.forEach((l, li) => {
     if (li === 0 && l.preFuel) items.push(fuelLine(l.from, l.preFuelStart, l.preFuelEnd, l.preFuelNote));
-    const route = [l.from || "????", ...vias(l).map(w => w.ident + (w.delayMin ? " (" + blkText(w.delayMin) + ")" : "")), l.to || "????"].join(" → ");
+    const route = [l.from || "????", ...vias(l).map(w => w.ident + (w.delayMin ? " [hold " + dur(w.delayMin) + "]" : "")), l.to || "????"].join(" → ");
     const lf = legFuel(t, l), fu = " " + fuelUnit();
     const fuel = lf.out != null || lf.land != null ? " · fuel " + (lf.out != null ? fmtFuel(lf.out) : "—") + "→" + (lf.land != null ? fmtFuel(lf.land) : "—") + fu : "";
     items.push('<li>Leg ' + (li + 1) + (l.name ? " · " + esc(l.name) : "") + " · " + esc(route) + ' · <span class="mono">off ' + esc(z(l.off)) + " · on " + esc(z(l.on)) + " · flight " + esc(blkText(legFlight(l))) + esc(fuel) + "</span></li>");
