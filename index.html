@@ -242,6 +242,10 @@ input.via-delay { width: 5em; font-family: var(--font-mono); text-align: center;
 
 details.settings { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 14px; }
 details.settings summary { cursor: pointer; font-family: var(--font-label); font-weight: 600; }
+.features { margin-top: 14px; }
+.features-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; margin: 8px 0; }
+.features-grid label { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--ink); min-height: 32px; }
+.features-grid input { width: auto; }
 .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 12px; }
 .settings-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .settings-grid input { width: 8em; }
@@ -304,6 +308,11 @@ textarea { width: 100%; min-height: 10em; font-family: var(--font-mono); font-si
       <label>Fueling time for new fuel stops (min)<input type="number" id="setFuel" min="5" max="240" step="5"></label>
       <label>Groundspeed for estimates (kt, blank = off)<input type="number" id="setGs" min="60" max="600" step="10"></label>
       <label>Your duty-day limit (h, blank = off)<input type="number" id="setLimit" min="0" max="24" step="0.5"></label>
+    </div>
+    <div class="features" id="featuresBox">
+      <div class="label">Features</div>
+      <div class="features-grid" id="featuresGrid"></div>
+      <p class="note"><button type="button" class="small" onclick="setFeatures(false)">Simple trip</button> <button type="button" class="small" onclick="setFeatures(true)">Show everything</button> Turning a feature off hides it on every trip. Anything already filled in on a trip still shows, and nothing is deleted.</p>
     </div>
     <p class="note">The show and release offsets are only used when you leave Show or Release blank; those times are marked "est". The duty-day limit is your own number. Decimal hours use the USAF tenths table (0–2 min .0, 3–8 .1, 9–14 .2 … 52–57 .9, 58–60 1.0), and totals add each leg's tenths. This sheet adds up your times; it doesn't know Part 91, 117 or 135 rules or your company's, so check legality the way you normally do.</p>
     <p class="note"><button type="button" class="small" onclick="shareTrip()">Share this trip</button> <button type="button" class="small" onclick="openTripFile()">Open a trip file</button> <button type="button" class="small" onclick="backupTrips()">Back up all trips</button></p>
@@ -714,9 +723,10 @@ function renderToolbar() {
   }
   tb.append($("button", { class: "primary", onclick: () => { const t = newTrip(""); trips.set(t.id, t); currentId = t.id; focusNext = "tripName"; queueSave(t, true); scheduleRender(); } }, "New trip"));
   if (cur()) tb.append($("button", { onclick: openReport }, "Report"));
-  if (cur()) tb.append($("button", { onclick: openScenarios }, "Scenarios"));
+  if (cur() && featOn("scenarios")) tb.append($("button", { onclick: openScenarios }, "Scenarios"));
   if (cur()) tb.append($("button", { onclick: copyTripText }, "Copy as text"));
   if (cur()) tb.append($("button", { onclick: shareTrip }, "Share trip"));
+  tb.append($("button", { onclick: () => { const d = document.getElementById("settingsBox"); d.open = true; renderFeatures(); document.getElementById("featuresBox").scrollIntoView({ behavior: "smooth", block: "center" }); } }, "Features"));
 }
 
 function renderMain() {
@@ -736,8 +746,8 @@ function renderMain() {
   const nameIn = $("input", { type: "text", id: "tripName", value: t.name || "", placeholder: "Name this trip, e.g. N123AB · Dec 9–11 charter", maxlength: "80", style: "font-family:var(--font-label);font-weight:700;font-size:18px;width:100%", onchange: e => { t.name = e.target.value.trim(); queueSave(t); scheduleRender(); } });
   main.append($("div", { class: "toolbar", style: "align-items:end" }, $("label", { class: "tripname-field" }, $("span", { class: "label", text: "Trip name" }), nameIn), ...confirmButton("trip:" + t.id, "Delete trip", () => { keepUndo(t, "Trip deleted"); trips.delete(t.id); deleteTripStorage(t.id); currentId = [...trips.keys()][0] || null; lsSave(); scheduleRender(); })));
 
-  main.append(infoCard(t));
-  main.append($("div", { class: "trip-notes" }, notesBox(t, t, "notes", "tripnotes-" + t.id, "Trip notes", "Aircraft, crew, contacts, permits, anything for the whole trip", 3)));
+  const ic = infoCard(t); if (ic) main.append(ic);
+  if (featOn("tripNotes") || t.notes) main.append($("div", { class: "trip-notes" }, notesBox(t, t, "notes", "tripnotes-" + t.id, "Trip notes", "Aircraft, crew, contacts, permits, anything for the whole trip", 3)));
 
   // summary
   const tots = t.duties.map(dutyTotals);
@@ -801,7 +811,7 @@ function renderDuty(t, duty, di, tot) {
           fuelLenInput(t, duty, 0, true),
           $("button", { class: "small", type: "button", style: "margin-left:auto", onclick: () => { keepUndo(t, "Fuel before takeoff removed"); leg.preFuel = false; leg.preFuelStart = leg.preFuelEnd = null; leg.preFuelMin = null; queueSave(t); scheduleRender(); } }, "Remove")),
         $("div", { class: "legevents fuelevents" }, eventRow(t, duty, evs, evIdx++, null), eventRow(t, duty, evs, evIdx++, null)),
-        notesBox(t, leg, "preFuelNote", "prefuelnote-" + leg.id, "Fuel note", "FBO, gallons, truck time, fuel card, anything about this fuel stop", 2, "fuel-note")));
+        featOn("fuelNotes") || leg.preFuelNote ? notesBox(t, leg, "preFuelNote", "prefuelnote-" + leg.id, "Fuel note", "FBO, gallons, truck time, fuel card, anything about this fuel stop", 2, "fuel-note") : null));
     }
     const legBox = $("div", { class: "leg" });
     legBox.append(legHead(t, duty, leg, li));
@@ -831,7 +841,7 @@ function renderDuty(t, duty, di, tot) {
           fuelLenInput(t, duty, li, false),
           $("span", { class: "scn-sub", text: duty.legs[li + 1] ? "type a length; fuel done and the next takeoff follow" : "type a length; fuel done follows" })),
         $("div", { class: "legevents fuelevents" }, eventRow(t, duty, evs, evIdx++, null), eventRow(t, duty, evs, evIdx++, null)),
-        notesBox(t, leg, "fuelNote", "fuelnote-" + leg.id, "Fuel note", "FBO, gallons, truck time, fuel card, anything about this fuel stop", 2, "fuel-note"));
+        featOn("fuelNotes") || leg.fuelNote ? notesBox(t, leg, "fuelNote", "fuelnote-" + leg.id, "Fuel note", "FBO, gallons, truck time, fuel card, anything about this fuel stop", 2, "fuel-note") : null);
       box.append(fuelBox);
     }
   });
@@ -857,11 +867,11 @@ function renderDuty(t, duty, di, tot) {
         used != null ? $("span", { class: over ? "chip warn" : "chip ok", text: over ? dur(used - settings.limitH * 60) + " over" : dur(settings.limitH * 60 - used) + " left" }) : null),
       $("div", { class: "limitbar" + (over ? " over" : ""), role: "img", "aria-label": Math.round(pct) + "% of your duty limit" }, $("i", { style: "width:" + pct + "%" }))));
   }
-  box.append(notesBox(t, duty, "notes", "notes-" + duty.id, "Notes for day " + (di + 1), "Crew, FBO, fuel order, hotel, slot times, anything for this day", 3));
+  if (featOn("dayNotes") || duty.notes) box.append(notesBox(t, duty, "notes", "notes-" + duty.id, "Notes for day " + (di + 1), "Crew, FBO, fuel order, hotel, slot times, anything for this day", 3));
   if (fuelFormDuty === duty.id) box.append(fuelStopForm(t, duty, di));
   box.append($("div", { class: "duty-actions" },
     $("button", { class: "small", onclick: () => { const last = duty.legs[duty.legs.length - 1]; duty.legs.push(newLeg(last.to, last.toTz)); queueSave(t); scheduleRender(); } }, "Add leg"),
-    duty.legs.some(l => l.from && l.to) ? $("button", { class: "small", onclick: () => { fuelFormDuty = fuelFormDuty === duty.id ? null : duty.id; scheduleRender(); } }, "Add fuel stop") : null,
+    featOn("fuelStops") && duty.legs.some(l => l.from && l.to) ? $("button", { class: "small", onclick: () => { fuelFormDuty = fuelFormDuty === duty.id ? null : duty.id; scheduleRender(); } }, "Add fuel stop") : null,
     ...(t.duties.length > 1 ? confirmButton("duty:" + duty.id, "Remove duty day", () => { keepUndo(t, "Duty day removed"); t.duties.splice(di, 1); queueSave(t); scheduleRender(); }) : [])));
   return box;
 }
@@ -882,6 +892,26 @@ const INFO_KINDS = [
   { key: "fuelcards", title: "Fuel card", add: "Add another fuel card", fields: [["name", "Fuel card", "Card or program"], ["acct", "Account / last 4", "Last 4"], ["phone", "Phone", "Card support", "tel"]] },
   { key: "customs", title: "Customs", add: "Add another customs stop", fields: [["apt", "Airport", "ICAO"], ["name", "Customs office", "Office"], ["phone", "Phone", "Phone", "tel"], ["note", "Notes", "eAPIS filed, hours, advance notice"]] },
 ];
+// Features a person can turn off (Settings → Features). Off only hides empty parts; filled-in data always shows.
+const FEATURES = [
+  ["aircraft", "Aircraft"], ["crew", "Crew"], ["contacts", "Contacts"], ["fbos", "FBOs"], ["cars", "Car rental"], ["hotels", "Hotels"],
+  ["ground", "Ground equipment"], ["fuelcards", "Fuel cards"], ["customs", "Customs"],
+  ["tripNotes", "Trip notes"], ["dayNotes", "Day notes"], ["fuelStops", "Fuel stops"], ["fuelNotes", "Fuel notes"],
+  ["waypoints", "Waypoints & holds"], ["scenarios", "Scenarios"]
+];
+const SIMPLE_ON = ["fuelStops", "dayNotes"];
+function featOn(k) { return !(settings.off && settings.off[k]); }
+function setFeatures(all) {
+  settings.off = {};
+  if (!all) for (const [k] of FEATURES) if (!SIMPLE_ON.includes(k)) settings.off[k] = true;
+  saveSettings(); renderFeatures(); scheduleRender();
+}
+function renderFeatures() {
+  const g = document.getElementById("featuresGrid"); if (!g) return;
+  g.replaceChildren(...FEATURES.map(([k, label]) => $("label", {}, $("input", { type: "checkbox", id: "feat-" + k, checked: featOn(k),
+    onchange: e => { settings.off = { ...(settings.off || {}) }; if (e.target.checked) delete settings.off[k]; else settings.off[k] = true; saveSettings(); scheduleRender(); } }), label)));
+}
+function hasInfo(t, key) { return Array.isArray(t[key]) && t[key].some(it => it && Object.values(it).some(v => v !== "" && v !== false && v != null)); }
 // Formatting while typing (only when typing at the end of the box; deleting is left alone).
 function liveFmt(kind, f, type, v) {
   if (type === "tel") {
@@ -941,7 +971,10 @@ function fmtInfo(f, type, v) {
 function infoFilled(x) { return x && Object.values(x).some(v => v === true || (typeof v === "string" && v.trim())); }
 function infoCard(t) {
   const card = $("div", { class: "trip-info" }, $("div", { class: "label", text: "Trip info" }));
+  let shown = 0;
   for (const K of INFO_KINDS) {
+    if (!featOn(K.key) && !hasInfo(t, K.key)) continue;
+    shown++;
     const list = Array.isArray(t[K.key]) && t[K.key].length ? t[K.key] : [{}];
     list.forEach((item, i) => {
       const row = $("div", { class: "info-row info-" + K.key });
@@ -971,7 +1004,7 @@ function infoCard(t) {
     });
     if (infoFilled(list[list.length - 1])) card.append($("button", { class: "small info-add", type: "button", onclick: () => { t[K.key] = list.slice(); t[K.key].push({}); queueSave(t); scheduleRender(); } }, "+ " + K.add));
   }
-  return card;
+  return shown ? card : null;
 }
 function infoLines(t) {
   const out = [];
@@ -1226,7 +1259,7 @@ function legTimeline(t, duty, evs, offIdx, onIdx, leg) {
       return $("span", { class: "est-line" }, Math.round(nm) + " nm" + (e != null ? " · ≈ " + dur(e) + " at " + settings.gsKt + " kt" : ""),
         e != null && e !== leg.legMin ? $("button", { class: "small", type: "button", title: "Use the distance ÷ groundspeed estimate (no winds)", onclick: () => { leg.legMin = e; save(); } }, "Use") : null);
     })(),
-    $("button", { class: "small", type: "button", id: "addvia-" + leg.id, onclick: () => { list.push({ ident: "", note: "" }); focusNext = "via-" + leg.id + "-" + (list.length - 1); save(); } }, "+ Waypoint before " + (leg.to || "arrival"))));
+    !featOn("waypoints") ? null : $("button", { class: "small", type: "button", id: "addvia-" + leg.id, onclick: () => { list.push({ ident: "", note: "" }); focusNext = "via-" + leg.id + "-" + (list.length - 1); save(); } }, "+ Waypoint before " + (leg.to || "arrival"))));
   tl.append(eventRow(t, duty, evs, onIdx, null));
   const d = legDelay(leg), segs = legSegs(leg);
   if (leg.legMin != null) tl.append($("div", { class: "leg-sum" }, "Leg time ", $("span", { class: "mono", text: dur(segs + leg.legMin) }),
@@ -2413,6 +2446,7 @@ function syncSettingsInputs() {
   document.getElementById("setEntry").value = zEntry() ? "Z" : "L";
   const g = document.getElementById("setGs"); if (document.activeElement !== g) g.value = settings.gsKt ?? "";
   const fm = document.getElementById("setFuel"); if (document.activeElement !== fm) fm.value = settings.fuelMin ?? 60;
+  if (!document.getElementById("featuresBox").contains(document.activeElement)) renderFeatures();
 }
 document.getElementById("setShow").addEventListener("change", e => { const v = Math.max(0, Math.min(240, +e.target.value || 0)); settings.showMin = v; saveSettings(); scheduleRender(); });
 document.getElementById("setRel").addEventListener("change", e => { const v = Math.max(0, Math.min(240, +e.target.value || 0)); settings.relMin = v; saveSettings(); scheduleRender(); });
