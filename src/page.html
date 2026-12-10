@@ -346,7 +346,7 @@ textarea { width: 100%; min-height: 10em; font-family: var(--font-mono); font-si
     <button class="primary" type="button" id="rptCopy">Copy report</button>
     <button type="button" id="rptDownload">Download HTML</button>
     <button type="button" id="rptPrint">Save PDF</button>
-    <button type="button" id="rptOpenPdf" hidden>Open PDF</button>
+    <button type="button" id="rptOpenPdf" hidden>Open PDF in…</button>
     <button type="button" id="rptDlPdf" hidden>Download PDF</button>
     <button type="button" id="rptClose">Close</button>
   </div>
@@ -2618,8 +2618,13 @@ function reportPdfBlob() {
   try { return { blob: new Blob([reportPdf(t)], { type: "application/pdf" }), name: slug(t.name) + "-report.pdf" }; }
   catch (e) { toast("Couldn't build the PDF: " + (e && e.message || e)); return null; }
 }
-document.getElementById("rptOpenPdf").onclick = () => {
+document.getElementById("rptOpenPdf").onclick = async () => {
   const r = reportPdfBlob(); if (!r) return;
+  // Phone/iPad: the share sheet lists your PDF apps (Files, Books, ForeFlight, GoodReader...). Elsewhere: open it in a new tab.
+  const file = new File([r.blob], r.name, { type: "application/pdf" });
+  if (navigator.maxTouchPoints > 0 && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+  }
   const url = URL.createObjectURL(r.blob);
   const w = window.open(url, "_blank");
   if (!w) { const a = $("a", { href: url, target: "_blank", rel: "noopener" }); document.body.append(a); a.click(); a.remove(); }
