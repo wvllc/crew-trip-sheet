@@ -220,6 +220,12 @@ input.via-delay { width: 5em; font-family: var(--font-mono); text-align: center;
 .day-notes textarea { width: 100%; min-height: 4.5em; resize: vertical; font: inherit; font-size: 14px; line-height: 1.45; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; }
 .fuel-note { padding: 8px 12px 6px; }
 .fuel-note textarea { min-height: 2.8em; }
+details.trip-info > summary { list-style: none; cursor: pointer; display: flex; gap: 10px; align-items: baseline; min-height: 28px; }
+details.trip-info > summary::-webkit-details-marker { display: none; }
+details.trip-info > summary::before { content: "▸"; color: var(--muted); }
+details.trip-info[open] > summary::before { content: "▾"; }
+details.trip-info > summary .info-sum { color: var(--ink); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+details.trip-info:not([open]) { gap: 0; }
 .trip-info { border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 10px; }
 .info-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; padding-top: 8px; border-top: 1px dashed var(--rule); }
 .info-row:first-of-type { border-top: 0; }
@@ -969,8 +975,12 @@ function fmtInfo(f, type, v) {
   return v;
 }
 function infoFilled(x) { return x && Object.values(x).some(v => v === true || (typeof v === "string" && v.trim())); }
+const infoOpen = new Set();
 function infoCard(t) {
-  const card = $("div", { class: "trip-info" }, $("div", { class: "label", text: "Trip info" }));
+  // Folded to one line until opened, so the legs are near the top on a phone. Open/closed is kept per trip for this visit.
+  const sumText = INFO_KINDS.flatMap(K => (t[K.key] || []).filter(infoFilled).map(x => (x[K.fields[0][0]] || "").trim() || K.title)).join(" · ");
+  const card = $("details", { class: "trip-info", ...(infoOpen.has(t.id) ? { open: "" } : {}), ontoggle: e => { if (e.target.open) infoOpen.add(t.id); else infoOpen.delete(t.id); } },
+    $("summary", {}, $("span", { class: "label", text: "Trip info" }), $("span", { class: "info-sum", text: sumText || "Aircraft, crew, FBO, hotel… tap to fill in" })));
   let shown = 0;
   for (const K of INFO_KINDS) {
     if (!featOn(K.key) && !hasInfo(t, K.key)) continue;
