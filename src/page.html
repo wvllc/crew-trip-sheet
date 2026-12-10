@@ -346,6 +346,8 @@ textarea { width: 100%; min-height: 10em; font-family: var(--font-mono); font-si
     <button class="primary" type="button" id="rptCopy">Copy report</button>
     <button type="button" id="rptDownload">Download HTML</button>
     <button type="button" id="rptPrint">Save PDF</button>
+    <button type="button" id="rptOpenPdf" hidden>Open PDF</button>
+    <button type="button" id="rptDlPdf" hidden>Download PDF</button>
     <button type="button" id="rptClose">Close</button>
   </div>
   <div class="report-paper" id="reportPaper"></div>
@@ -2593,6 +2595,27 @@ function importTrips(j) {
 }
 
 document.getElementById("rptPrint").onclick = saveReportPdf;
+// Offline app (not claude.ai): open the PDF right away, or download it to Files, instead of the share sheet.
+function reportPdfBlob() {
+  const t = cur(); if (!t) return null;
+  try { return { blob: new Blob([reportPdf(t)], { type: "application/pdf" }), name: slug(t.name) + "-report.pdf" }; }
+  catch (e) { toast("Couldn't build the PDF: " + (e && e.message || e)); return null; }
+}
+document.getElementById("rptOpenPdf").onclick = () => {
+  const r = reportPdfBlob(); if (!r) return;
+  const url = URL.createObjectURL(r.blob);
+  const w = window.open(url, "_blank");
+  if (!w) { const a = $("a", { href: url, target: "_blank", rel: "noopener" }); document.body.append(a); a.click(); a.remove(); }
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+};
+document.getElementById("rptDlPdf").onclick = () => {
+  const r = reportPdfBlob(); if (!r) return;
+  const url = URL.createObjectURL(r.blob);
+  const a = $("a", { href: url, download: r.name }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+  toast(/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 0 ? "Downloaded. It's in the Files app, in Downloads." : "PDF downloaded.");
+};
+if (window.TS_BUILD) { document.getElementById("rptPrint").hidden = true; document.getElementById("rptOpenPdf").hidden = false; document.getElementById("rptDlPdf").hidden = false; }
 document.getElementById("rptDownload").onclick = async () => {
   const t = cur(); if (!t) return;
   const file = reportFile(t), name = slug(t.name) + "-report.html";
