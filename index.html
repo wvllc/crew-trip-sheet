@@ -257,6 +257,8 @@ details.trip-info:not([open]) { gap: 0; }
 details.settings { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 14px; }
 details.settings summary { cursor: pointer; font-family: var(--font-label); font-weight: 600; }
 .features { margin-top: 14px; }
+.paste-trip { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.paste-trip textarea { width: 100%; font-family: var(--font-mono); font-size: 12px; }
 .features-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; margin: 8px 0; }
 .features-grid label { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--ink); min-height: 32px; }
 .features-grid input { width: auto; }
@@ -330,8 +332,10 @@ textarea { width: 100%; min-height: 10em; font-family: var(--font-mono); font-si
       <p class="note"><button type="button" class="small" onclick="setFeatures(false)">Simple trip</button> <button type="button" class="small" onclick="setFeatures(true)">Show everything</button> Turning a feature off hides it on every trip. Anything already filled in on a trip still shows, and nothing is deleted.</p>
     </div>
     <p class="note">The show and release offsets are only used when you leave Show or Release blank; those times are marked "est". The duty-day limit is your own number. Decimal hours use the USAF tenths table (0–2 min .0, 3–8 .1, 9–14 .2 … 52–57 .9, 58–60 1.0), and totals add each leg's tenths. This sheet adds up your times; it doesn't know Part 91, 117 or 135 rules or your company's, so check legality the way you normally do.</p>
-    <p class="note"><button type="button" class="small" onclick="shareTrip()">Share this trip</button> <button type="button" class="small" onclick="openTripFile()">Open a trip file</button> <button type="button" class="small" onclick="backupTrips()">Back up all trips</button></p>
-    <p class="note">Share trip sends a trip file by AirDrop, Messages or email. Your coworker opens it here with Open a trip file. A backup holds every trip; open it the same way to restore. Opening a trip that's already here keeps whichever copy was changed last.</p>
+    <p class="note"><button type="button" class="small" onclick="copyTripCode()">Copy this trip</button> <button type="button" class="small" onclick="shareTrip()">Share as a file</button> <button type="button" class="small" onclick="openTripFile()">Open a trip file</button> <button type="button" class="small" onclick="backupTrips()">Back up all trips</button></p>
+    <label class="paste-trip"><span class="label">Paste a trip</span><textarea id="pasteTrip" rows="2" placeholder="Press and hold here, tap Paste, then Add trip" autocomplete="off" spellcheck="false"></textarea></label>
+    <p class="note"><button type="button" class="small primary" onclick="addPastedTrip()">Add trip</button></p>
+    <p class="note">Copy this trip puts the whole trip on the clipboard. Paste it into a text message to a coworker; they copy it and paste it above. No files or iCloud needed. Share as a file does the same with a file. A backup holds every trip. Adding a trip that's already here keeps whichever copy was changed last.</p>
     <p class="note"><button type="button" class="small" onclick="loadExample()">Add the example trip</button> Adds a fresh copy of the example; your trips stay as they are.</p>
   </details>
   <p class="note" id="aptNote">Airport time zones come from the open mwgg/Airports list (about 29,000 airports). Type an ICAO, IATA or US three-letter code, or a five-letter waypoint. A waypoint or unlisted airport needs its time zone picked by hand, or one tap to borrow the zone of the other end of the leg. On claude.ai, signed in, your trips follow you between your phone and your Mac. In the offline app, trips stay on each device; use Share trip or Back up all trips to move them.</p>
@@ -740,7 +744,7 @@ function renderToolbar() {
   if (cur()) tb.append($("button", { onclick: openReport }, "Report"));
   if (cur() && featOn("scenarios")) tb.append($("button", { onclick: openScenarios }, "Scenarios"));
   if (cur()) tb.append($("button", { onclick: copyTripText }, "Copy as text"));
-  if (cur()) tb.append($("button", { onclick: shareTrip }, "Share trip"));
+  if (cur()) tb.append($("button", { onclick: copyTripCode }, "Copy trip"));
   tb.append($("button", { onclick: () => { const d = document.getElementById("settingsBox"); d.open = true; renderFeatures(); document.getElementById("featuresBox").scrollIntoView({ behavior: "smooth", block: "center" }); } }, "Features"));
 }
 
@@ -2464,6 +2468,18 @@ function tripFileBlob(list, withSettings) {
   const body = { kind: FILE_KIND, version: 1, savedAt: new Date().toISOString(), trips: list.map(t => JSON.parse(tripJson(t))) };
   if (withSettings) body.settings = settings;
   return new Blob([JSON.stringify(body, null, 1)], { type: "application/json" });
+}
+function copyTripCode() {
+  const t = cur(); if (!t) { toast("Open a trip first."); return; }
+  const text = JSON.stringify({ kind: FILE_KIND, version: 1, savedAt: new Date().toISOString(), trips: [JSON.parse(tripJson(t))] });
+  const fallback = () => { const ta = document.getElementById("pasteTrip"); document.getElementById("settingsBox").open = true; ta.value = text; ta.focus(); ta.select(); toast("Select all and copy the text in the Paste box."); };
+  try { navigator.clipboard.writeText(text).then(() => toast("Trip copied. Paste it in a message, or in Paste a trip on another phone."), fallback); } catch (e) { fallback(); }
+}
+function addPastedTrip() {
+  const ta = document.getElementById("pasteTrip"), raw = ta.value.trim();
+  if (!raw) { toast("Paste a trip into the box first."); return; }
+  let j; try { j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)); } catch (e) { toast("That doesn't look like a copied trip."); return; }
+  importTrips(j); if (j && j.kind === FILE_KIND) ta.value = "";
 }
 function shareTrip() {
   const t = cur(); if (!t) { toast("Open a trip first."); return; }
