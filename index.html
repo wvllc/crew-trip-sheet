@@ -1380,7 +1380,7 @@ let liveTimer = null;
 function fuelLenInput(t, duty, li, pre) {
   const L = duty.legs[li];
   const s0 = pre ? L.preFuelStart : L.fuelStart, e0 = pre ? L.preFuelEnd : L.fuelEnd;
-  const inp = durInput("fuellen-" + (pre ? "pre-" : "") + L.id, s0 != null && e0 != null ? (e0 - s0) / 60000 : null, "0:30", "Fueling time", m => {
+  const inp = durInput("fuellen-" + (pre ? "pre-" : "") + L.id, s0 != null && e0 != null ? (e0 - s0) / 60000 : null, "H:MM", "Fueling time", m => {
     if (m == null || m <= 0) { scheduleRender(); return; }
     keepUndo(t, "Fueling time set to " + dur(m));
     if (pre) L.preFuelMin = m; else L.fuelMin = m;
@@ -2053,6 +2053,27 @@ const REPORT_CSS = `
 .rpt .foot { margin-top: 18px; color: #5a636e; font-size: 11px; }
 .rpt .est { font-size: 10px; border: 1px solid #5a636e; border-radius: 8px; padding: 0 5px; margin-left: 4px; color: #5a636e; }
 .rpt .day { break-inside: avoid-page; }
+/* Phone width: each table row becomes a small grid so nothing runs off the right edge.
+   Date sits under the local time; notes get their own full-width line. */
+@media (max-width: 560px) {
+  .rpt .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rpt table, .rpt thead, .rpt tbody { display: block; }
+  .rpt tr { display: grid; grid-template-columns: 1.3fr .85fr .95fr 1.15fr .7fr; column-gap: 6px; border-bottom: 1px solid #e3e7eb; padding: 2px 0; }
+  .rpt th, .rpt td { border: 0; padding: 2px 0; }
+  .rpt thead tr { border-bottom: 1px solid #b8bfc7; }
+  .rpt th:nth-child(5), .rpt th:nth-child(7) { display: none; }
+  .rpt tr:not(.leg):not(.minor) td:nth-child(1) { grid-column: 1; grid-row: 1 / span 2; }
+  .rpt tr:not(.leg):not(.minor) td:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
+  .rpt tr:not(.leg):not(.minor) td:nth-child(3) { grid-column: 3; grid-row: 1 / span 2; }
+  .rpt tr:not(.leg):not(.minor) td:nth-child(4) { grid-column: 4; grid-row: 1; white-space: nowrap; }
+  .rpt tr:not(.leg):not(.minor) td:nth-child(5) { grid-column: 4; grid-row: 2; font-size: 11px; color: #5a636e; white-space: nowrap; padding-top: 0; }
+  .rpt tr:not(.leg):not(.minor) td:nth-child(6) { grid-column: 5; grid-row: 1 / span 2; }
+  .rpt tr:not(.leg):not(.minor) td:nth-child(7) { grid-column: 1 / -1; grid-row: 3; font-size: 12px; color: #5a636e; padding-top: 0; }
+  .rpt tr.minor td:nth-child(3) { grid-column: 3 / span 2; }
+  .rpt tr.leg { display: block; background: #eef1f4; border-top: 1px solid #b8bfc7; }
+  .rpt tr.leg td { display: block; padding: 3px 6px; }
+  .rpt td:empty { display: none; }
+}
 `;
 function esc(v) { return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]); }
 function rZ(ms) { return ms == null ? "—" : hhmm(ms, "UTC") + "Z"; }
@@ -2440,7 +2461,7 @@ function loadExample() {
   const at = (s) => Date.parse(s);
   const t = { id: uid(), name: "Example — AUS to BZN and back south", createdAt: Date.now(), updatedAt: Date.now(), duties: [
     { id: uid(), date: "2026-12-09", show: at("2026-12-09T13:00:00Z"), release: null, legs: [
-      { id: uid(), from: "KAUS", fromTz: "America/Chicago", to: "KDEN", toTz: "America/Denver", off: at("2026-12-09T14:12:00Z"), legMin: 113, fuelStop: true },
+      { id: uid(), from: "KAUS", fromTz: "America/Chicago", to: "KDEN", toTz: "America/Denver", off: at("2026-12-09T14:12:00Z"), legMin: 113, fuelStop: true, fuelStart: at("2026-12-09T16:05:00Z"), fuelEnd: at("2026-12-09T16:45:00Z") },
       { id: uid(), from: "KDEN", fromTz: "America/Denver", to: "KBZN", toTz: "America/Denver", off: at("2026-12-09T17:18:00Z"), legMin: 82, fuelStop: false } ] },
     { id: uid(), date: "2026-12-10", show: at("2026-12-10T15:30:00Z"), release: at("2026-12-10T19:20:00Z"), legs: [
       { id: uid(), from: "KBZN", fromTz: "America/Denver", to: "KSDL", toTz: "America/Phoenix", off: at("2026-12-10T16:41:00Z"), legMin: 131, fuelStop: false } ] } ] };
