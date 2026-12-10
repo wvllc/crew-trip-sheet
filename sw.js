@@ -1,6 +1,6 @@
 // Keeps the trip sheet working with no signal. The page comes from the network when it can (3 s at most),
 // everything else from the cache at once, refreshed in the background.
-const CACHE = "trip-sheet-20261210084752";
+const CACHE = "trip-sheet-20261210085400";
 const CORE = ["./", "index.html", "airports.json", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -19,7 +19,7 @@ self.addEventListener("fetch", e => {
   // The app page itself: newest from the network when there's a signal (3 s at most), the saved copy otherwise.
   if (req.mode === "navigate") {
     e.respondWith(caches.open(CACHE).then(async c => {
-      const net = fetch(req).then(r => { if (r && r.ok) c.put("index.html", r.clone()); return r; }).catch(() => null);
+      const net = fetch(req, { cache: "no-cache" }).then(r => { if (r && r.ok) c.put("index.html", r.clone()); return r; }).catch(() => null);
       const timeout = new Promise(res => setTimeout(() => res(null), 3000));
       const fresh = await Promise.race([net, timeout]);
       if (fresh) return fresh;
@@ -32,7 +32,7 @@ self.addEventListener("fetch", e => {
   e.respondWith(caches.open(CACHE).then(async c => {
     const key = req.mode === "navigate" ? "index.html" : req;
     const hit = await c.match(key, { ignoreSearch: req.mode === "navigate" });
-    const net = fetch(req).then(r => { if (r && (r.ok || r.type === "opaque")) c.put(key, r.clone()); return r; }).catch(() => null);
+    const net = fetch(req, { cache: "no-cache" }).then(r => { if (r && (r.ok || r.type === "opaque")) c.put(key, r.clone()); return r; }).catch(() => null);
     if (hit) { e.waitUntil(net); return hit; }
     return (await net) || new Response("Offline and not saved yet.", { status: 503 });
   }));
