@@ -1,5 +1,5 @@
-// Keeps the trip sheet working with no signal. Everything is served from the cache at once;
-// when there is a connection the cache is refreshed in the background, so an update shows on the next launch.
+// Keeps the trip sheet working with no signal. The page comes from the network when it can (3 s at most),
+// everything else from the cache at once, refreshed in the background.
 const CACHE = "trip-sheet-__VERSION__";
 const CORE = ["./", "index.html", "airports.json", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
@@ -16,6 +16,19 @@ self.addEventListener("fetch", e => {
   if (url.origin !== location.origin && !fonts) return;
   const scope = new URL(self.registration.scope).pathname;
   if (req.mode === "navigate" && url.pathname !== scope && url.pathname !== scope + "index.html") return; // other pages on the site load normally
+  // The app page itself: newest from the network when there's a signal (3 s at most), the saved copy otherwise.
+  if (req.mode === "navigate") {
+    e.respondWith(caches.open(CACHE).then(async c => {
+      const net = fetch(req).then(r => { if (r && r.ok) c.put("index.html", r.clone()); return r; }).catch(() => null);
+      const timeout = new Promise(res => setTimeout(() => res(null), 3000));
+      const fresh = await Promise.race([net, timeout]);
+      if (fresh) return fresh;
+      const hit = await c.match("index.html");
+      if (hit) { e.waitUntil(net); return hit; }
+      return (await net) || new Response("Offline and not saved yet.", { status: 503 });
+    }));
+    return;
+  }
   e.respondWith(caches.open(CACHE).then(async c => {
     const key = req.mode === "navigate" ? "index.html" : req;
     const hit = await c.match(key, { ignoreSearch: req.mode === "navigate" });

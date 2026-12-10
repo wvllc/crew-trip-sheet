@@ -325,6 +325,7 @@ textarea { width: 100%; min-height: 10em; font-family: var(--font-mono); font-si
     <label class="paste-trip"><span class="label">Paste a trip</span><textarea id="pasteTrip" rows="2" placeholder="Press and hold here, tap Paste, then Add trip" autocomplete="off" spellcheck="false"></textarea></label>
     <p class="note"><button type="button" class="small primary" onclick="addPastedTrip()">Add trip</button></p>
     <p class="note">Copy this trip puts the whole trip on the clipboard. Paste it into a text message to a coworker; they copy it and paste it above. No files or iCloud needed. Share as a file does the same with a file. A backup holds every trip. Adding a trip that's already here keeps whichever copy was changed last.</p>
+    <p class="note" id="buildNote" hidden></p>
     <p class="note"><button type="button" class="small" onclick="loadExample()">Add the example trip</button> Adds a fresh copy of the example; your trips stay as they are.</p>
   </details>
   <p class="note" id="aptNote">Airport time zones come from the open mwgg/Airports list (about 29,000 airports). Type an ICAO, IATA or US three-letter code, or a five-letter waypoint. A waypoint or unlisted airport needs its time zone picked by hand, or one tap to borrow the zone of the other end of the leg. On claude.ai, signed in, your trips follow you between your phone and your Mac. In the offline app, trips stay on each device; use Share trip or Back up all trips to move them.</p>
@@ -734,6 +735,7 @@ function renderToolbar() {
   if (cur() && featOn("scenarios")) tb.append($("button", { onclick: openScenarios }, "Scenarios"));
   if (cur()) tb.append($("button", { onclick: copyTripText }, "Copy as text"));
   if (cur()) tb.append($("button", { onclick: copyTripCode }, "Copy trip"));
+  tb.append($("button", { onclick: () => { document.getElementById("settingsBox").open = true; const ta = document.getElementById("pasteTrip"); ta.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => ta.focus(), 300); } }, "Paste trip"));
   tb.append($("button", { onclick: () => { const d = document.getElementById("settingsBox"); d.open = true; renderFeatures(); document.getElementById("featuresBox").scrollIntoView({ behavior: "smooth", block: "center" }); } }, "Features"));
 }
 
@@ -2458,6 +2460,7 @@ function tripFileBlob(list, withSettings) {
   if (withSettings) body.settings = settings;
   return new Blob([JSON.stringify(body, null, 1)], { type: "application/json" });
 }
+if (window.TS_BUILD) { const b = document.getElementById("buildNote"); const v = String(window.TS_BUILD); b.textContent = "Offline app version: " + ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+v.slice(4, 6) - 1] + " " + (+v.slice(6, 8)) + ", " + v.slice(8, 10) + ":" + v.slice(10, 12); b.hidden = false; }
 function copyTripCode() {
   const t = cur(); if (!t) { toast("Open a trip first."); return; }
   const text = JSON.stringify({ kind: FILE_KIND, version: 1, savedAt: new Date().toISOString(), trips: [JSON.parse(tripJson(t))] });
