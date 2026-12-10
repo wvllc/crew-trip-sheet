@@ -819,7 +819,7 @@ function renderDuty(t, duty, di, tot) {
           $("span", { class: "label", text: prev.to + " is a waypoint, not a stop" }),
           $("button", { class: "small primary", type: "button", id: "join-" + leg.id, onclick: () => joinAtWaypoint(t, duty, li) },
             "Make it one leg: " + (prev.from || "?") + " → " + prev.to + " → " + (leg.to || "?")),
-          $("span", { class: "scn-sub", text: "The time between the two legs becomes the hold at " + prev.to + "." })));
+          $("span", { class: "scn-sub", text: "The time between the two legs becomes the delay at " + prev.to + "." })));
         // fall through to draw the next leg as it is until they combine
       } else
       box.append($("div", { class: "ground" + (fuel ? " fuel" : "") },
@@ -956,7 +956,7 @@ const FEATURES = [
   ["aircraft", "Aircraft"], ["crew", "Crew"], ["contacts", "Contacts"], ["fbos", "FBOs"], ["cars", "Car rental"], ["hotels", "Hotels"],
   ["ground", "Ground equipment"], ["fuelcards", "Fuel cards"], ["customs", "Customs"],
   ["tripNotes", "Trip notes"], ["dayNotes", "Day notes"], ["fuelStops", "Fuel stops"], ["fuelNotes", "Fuel notes"],
-  ["waypoints", "Waypoints & holds"], ["fuelPlan", "Fuel planning"], ["scenarios", "Scenarios"]
+  ["waypoints", "Waypoints & delays"], ["fuelPlan", "Fuel planning"], ["scenarios", "Scenarios"]
 ];
 const SIMPLE_ON = ["fuelStops", "dayNotes", "fuelPlan"];
 function featOn(k) { return !(settings.off && settings.off[k]); }
@@ -1185,7 +1185,7 @@ function addFuelStop(t, n, li, code) {
     syncLegs(t);
   }
   const blanks = [L.legMin == null ? "leg " + (li + 1) : null, L2.legMin == null ? "leg " + (li + 2) : null].filter(Boolean);
-  return { note: "Fuel stop at " + ax.icao + " added" + (how ? ", times " + how : "") + (backHome ? ". Leg " + (li + 2) + " flies the same route again; move part of the delay to it if you split the hold" : "") + (blanks.length ? ". Type the time for " + blanks.join(" and ") + "." : ".") };
+  return { note: "Fuel stop at " + ax.icao + " added" + (how ? ", times " + how : "") + (backHome ? ". Leg " + (li + 2) + " flies the same route again; move part of the delay to it if you split the delay" : "") + (blanks.length ? ". Type the time for " + blanks.join(" and ") + "." : ".") };
 }
 
 function aptInfo(code, tz) {
@@ -1319,7 +1319,7 @@ function legTimeline(t, duty, evs, offIdx, onIdx, leg) {
           onchange: e => { w.ident = e.target.value.trim().toUpperCase(); save(); } }),
         $("label", { class: "delay-field" }, $("span", { class: "label", text: "Delay" }),
           durInput("viadelay-" + leg.id + "-" + i, w.delayMin, "0:00", "Delay at waypoint " + (i + 1), m => { w.delayMin = m; save(); })),
-        $("input", { type: "text", class: "via-note", id: "vianote-" + leg.id + "-" + i, value: w.note || "", placeholder: "Comment, e.g. hold, crossing restriction, frequency", maxlength: "200", "aria-label": "Waypoint " + (i + 1) + " comment",
+        $("input", { type: "text", class: "via-note", id: "vianote-" + leg.id + "-" + i, value: w.note || "", placeholder: "Comment, e.g. orbit, crossing restriction, frequency", maxlength: "200", "aria-label": "Waypoint " + (i + 1) + " comment",
           onchange: e => { w.note = e.target.value.trim(); save(); } }),
         ...confirmButton("via:" + leg.id + ":" + i, "Remove", () => { keepUndo(t, "Waypoint removed"); list.splice(i, 1); save(); })),
       $("div", { class: "wpt-times" },
@@ -1359,7 +1359,7 @@ function joinAtWaypoint(t, duty, li) {
   if (a.fuelReq == null && b.fuelReq != null) a.fuelReq = b.fuelReq;
   duty.legs.splice(li, 1);
   syncLegs(t); queueSave(t); scheduleRender();
-  if (hold == null) { focusNext = "viadelay-" + a.id + "-" + (list.length - 1 - vias(b).length); toast("Type the hold time at " + list[list.length - 1 - vias(b).length].ident + " in its Delay box."); }
+  if (hold == null) { focusNext = "viadelay-" + a.id + "-" + (list.length - 1 - vias(b).length); toast("Type the delay time at " + list[list.length - 1 - vias(b).length].ident + " in its Delay box."); }
 }
 function setAirportQuiet(duty, leg, li, side, value) {
   const code = String(value || "").trim().toUpperCase(), a = lookupAirport(code);
@@ -1725,7 +1725,7 @@ function scnSplitHold(t, n, wi, aMin) {
   if (L.fuelStop) { if (L.fuelStart != null) L.fuelStart -= part2 * 60000; if (L.fuelEnd != null) L.fuelEnd -= part2 * 60000; }
   if (!part2) return c;
   const back = holdBackMin(L, wi);
-  const N = { id: uid(), name: "Hold part 2 over " + (w.ident || "waypoint"), from: L.to, fromTz: L.toTz, to: L.to, toTz: L.toTz,
+  const N = { id: uid(), name: "Delay part 2 over " + (w.ident || "waypoint"), from: L.to, fromTz: L.toTz, to: L.to, toTz: L.toTz,
     via: [{ ident: w.ident, note: ((w.note ? w.note + " " : "") + "(part 2)").trim(), delayMin: part2, segMin: back }], legMin: back, off: null, on: null, fuelStop: false };
   let B = c.duties[n + 1];
   if (B && dayHasTimes(B)) {
@@ -1814,7 +1814,7 @@ function genScenarios(t) {
 }
 
 // ---- Most even plan: repack the same flying into N duty days ----
-// Legs keep their order and times; days break between legs; a hold on the last leg of a day can be split,
+// Legs keep their order and times; days break between legs; a delay on the last leg of a day can be split,
 // with the rest flown next morning out and back from where you landed. Each next day shows at its original
 // show time or after your minimum rest, whichever is later. Goal: the shortest longest-day, then the least total duty.
 // goal: "even" (shortest longest day), "total" (least total duty), "finish" (earliest last landing).
@@ -1827,7 +1827,7 @@ function bestPlan(t, N, goal = "even", underLimit = false) {
   days.forEach(d => d.legs.forEach((l, i) => { legs.push(l); gapAfter.push(i < d.legs.length - 1 ? Math.max(0, (d.legs[i + 1].off - l.on) / 60000) : null); }));
   const shows = days.map(d => dutyShow(d)?.t ?? null);
   const L = legs.length;
-  const holdOf = legs.map(l => { let best = null; vias(l).forEach((w, wi) => { if ((w.delayMin || 0) >= 30 && (!best || w.delayMin > best.D)) best = { wi, D: w.delayMin, ident: w.ident || "hold" }; }); return best; });
+  const holdOf = legs.map(l => { let best = null; vias(l).forEach((w, wi) => { if ((w.delayMin || 0) >= 30 && (!best || w.delayMin > best.D)) best = { wi, D: w.delayMin, ident: w.ident || "delay" }; }); return best; });
   const restMs = scnRestH() * 3.6e6, showMs = settings.showMin * 60000, turn = scnTurn();
   function build(groups, splits, tail) {
     // groups: arrays of leg indexes; splits[g] = minutes of the hold flown on day g (its last leg), or null
@@ -1844,7 +1844,7 @@ function bestPlan(t, N, goal = "even", underLimit = false) {
       if (idx.length && splits[g] != null && holdOf[lastI]) {
         const h = holdOf[lastI], L0 = dl[dl.length - 1], w = vias(L0)[h.wi], part2 = h.D - splits[g];
         w.delayMin = splits[g] || null;
-        if (part2 > 0) carry = { id: uid(), name: "Hold part 2 over " + h.ident, from: L0.to, fromTz: L0.toTz, to: L0.to, toTz: L0.toTz, off: null, on: null,
+        if (part2 > 0) carry = { id: uid(), name: "Delay part 2 over " + h.ident, from: L0.to, fromTz: L0.toTz, to: L0.to, toTz: L0.toTz, off: null, on: null,
           via: [{ ident: w.ident, note: ((w.note ? w.note + " " : "") + "(part 2)").trim(), delayMin: part2, segMin: L0.legMin }], legMin: L0.legMin, fuelStop: false };
       }
       if (!dl.length) continue;
@@ -1894,7 +1894,7 @@ function bestPlan(t, N, goal = "even", underLimit = false) {
     const rec = (g, acc) => { if (g === groups.length) { consider(groups, acc, tail); return; } for (const o of opts[g]) rec(g + 1, [...acc, o]); };
     rec(0, []);
   }
-  // choose N-1 cuts (or N-2 cuts plus a tail day made only of the last hold's second part)
+  // choose N-1 cuts (or N-2 cuts plus a tail day made only of the last delay's second part)
   function cuts(k, from, acc, tail) {
     if (acc.length === k) {
       const groups = []; let s = 0;
@@ -2007,7 +2007,7 @@ function renderScenarios() {
     return scnRow(g.label + " · " + g.p.trip.duties.length + " day" + (g.p.trip.duties.length === 1 ? "" : "s"), g.p.trip, g.why + ". " + planText(g.p));
   });
   box.append($("h3", { text: "Most efficient plan, four ways" }),
-    $("p", { class: "scn-sub", text: "Same legs, same order. Days break between legs; a hold at the end of a day can be split, with the rest flown next morning out and back. Each next day shows at its planned time or after your minimum rest, whichever is later." }),
+    $("p", { class: "scn-sub", text: "Same legs, same order. Days break between legs; a delay at the end of a day can be split, with the rest flown next morning out and back. Each next day shows at its planned time or after your minimum rest, whichever is later." }),
     planRows.length ? scnTable([scnRow("As planned", base, null, true), ...goalRows]) : $("p", { class: "scn-sub", text: "Every leg needs a takeoff and leg time first." }));
 
   box.append($("h3", { text: "Even plan by number of days" }),
@@ -2022,12 +2022,12 @@ function renderScenarios() {
   const gen = genScenarios(t);
   box.append($("h3", { text: "What-ifs from your times" }),
     scnTable([scnRow("As planned", base, null, true), ...gen.map(g => scnRow(g.name, g.trip))]));
-  if (!gen.length) box.append($("p", { class: "scn-sub", text: "Add a second duty day, or a hold (waypoint delay) on the last leg of a day, to get what-ifs here." }));
+  if (!gen.length) box.append($("p", { class: "scn-sub", text: "Add a second duty day, or a waypoint delay on the last leg of a day, to get what-ifs here." }));
 
   // Split a hold, any amount (shown at the top of the panel)
   const holds = holdCandidates(t);
-  const splitBox = $("div", { class: "scn-tool" }, $("h3", { text: "Split a hold across two duty days" }));
-  if (!holds.length) splitBox.append($("p", { class: "scn-sub", text: "Put the hold time in a waypoint's Delay on the last leg of a duty day, and it shows up here." }));
+  const splitBox = $("div", { class: "scn-tool" }, $("h3", { text: "Split a delay across two duty days" }));
+  if (!holds.length) splitBox.append($("p", { class: "scn-sub", text: "Put the delay time in a waypoint's Delay on the last leg of a duty day, and it shows up here." }));
   else {
     const sel = $("select", { id: "scnHold" }, holds.map((h, i) => $("option", { value: i, text: h.ident + " · " + dur(h.D) + " · day " + (h.n + 1) + " " + legLabel(h.leg) })));
     const amt = $("input", { type: "text", id: "scnHoldAmt", class: "hhmm", placeholder: "H:MM", maxlength: "5", inputmode: "numeric" });
@@ -2044,9 +2044,9 @@ function renderScenarios() {
         return scnRow(label, c, (why ? why + " " : "") + what + how + " " + fl);
       };
       const rows = [
-        row("Equal flight time each day", equalFlightSplit(t, h.n, h.wi, h.D), "Both days fly about the same, with part of the hold on each."),
+        row("Equal flight time each day", equalFlightSplit(t, h.n, h.wi, h.D), "Both days fly about the same, with part of the delay on each."),
         row("Equal duty each day", balancedSplit(t, h.n, h.wi, h.D), "Both duty days as close as they can be."),
-        row("Half the hold each day", Math.round(h.D / 2 / 5) * 5, null),
+        row("Half the delay each day", Math.round(h.D / 2 / 5) * 5, null),
       ];
       const mine = parseDelay(amt.value.trim());
       if (mine != null) rows.push(row("Your split", mine, null));
@@ -2054,7 +2054,7 @@ function renderScenarios() {
     };
     sel.onchange = () => { amt.value = ""; draw(); }; amt.onchange = draw;
     splitBox.append($("p", { class: "scn-sub", text: "Each row is a copy; your trip doesn't change unless you open or save one. Times are worked out from your takeoff, leg and en-route times, using your rest and turn settings." }),
-      $("div", { class: "scn-controls" }, $("label", null, "Hold ", sel), $("label", null, "Your own split, time on the first day ", amt)), out);
+      $("div", { class: "scn-controls" }, $("label", null, "Delay ", sel), $("label", null, "Your own split, time on the first day ", amt)), out);
     draw();
   }
   splitSlot.replaceWith(splitBox);
@@ -2265,14 +2265,14 @@ function reportData(t) {
 // By day: every leg and refuel event for the day, one line each.
 function byDayLegs(t, duty) {
   const z = ms => ms != null ? rZ(ms) : "—", items = [];
-  const fuelLine = (where, a, b, note) => '<li class="fuel">Refuel ' + esc(where || "") + ' <span class="mono">' + esc(a == null && b == null ? "times not set" : z(a) + "–" + z(b)) + (a != null && b != null ? " (" + dur((b - a) / 60000) + ")" : "") + "</span>" + (note && note.trim() ? " · " + esc(note.trim().replace(/\n/g, "; ")) : "") + "</li>";
+  const fuelLine = (where, a, b) => '<li class="fuel">Refuel ' + esc(where || "") + ' <span class="mono">' + esc(a == null && b == null ? "times not set" : z(a) + "–" + z(b)) + (a != null && b != null ? " (" + dur((b - a) / 60000) + ")" : "") + "</span></li>";
   duty.legs.forEach((l, li) => {
-    if (li === 0 && l.preFuel) items.push(fuelLine(l.from, l.preFuelStart, l.preFuelEnd, l.preFuelNote));
-    const route = [l.from || "????", ...vias(l).map(w => w.ident + (w.delayMin ? " [hold " + dur(w.delayMin) + "]" : "")), l.to || "????"].join(" → ");
+    if (li === 0 && l.preFuel) items.push(fuelLine(l.from, l.preFuelStart, l.preFuelEnd));
+    const route = [l.from || "????", ...vias(l).map(w => w.ident + (w.delayMin ? " [delay " + dur(w.delayMin) + "]" : "")), l.to || "????"].join(" → ");
     const lf = legFuel(t, l), fu = " " + fuelUnit();
     const fuel = lf.out != null || lf.land != null ? " · fuel " + (lf.out != null ? fmtFuel(lf.out) : "—") + "→" + (lf.land != null ? fmtFuel(lf.land) : "—") + fu : "";
-    items.push('<li>Leg ' + (li + 1) + (l.name ? " · " + esc(l.name) : "") + " · " + esc(route) + ' · <span class="mono">off ' + esc(z(l.off)) + " · on " + esc(z(l.on)) + " · flight " + esc(blkText(legFlight(l))) + esc(fuel) + "</span></li>");
-    if (l.fuelStop) items.push(fuelLine(l.to, l.fuelStart, l.fuelEnd, l.fuelNote));
+    items.push('<li>Leg ' + (li + 1) + " · " + esc(route) + ' · <span class="mono">off ' + esc(z(l.off)) + " · on " + esc(z(l.on)) + " · flight " + esc(blkText(legFlight(l))) + esc(fuel) + "</span></li>");
+    if (l.fuelStop) items.push(fuelLine(l.to, l.fuelStart, l.fuelEnd));
   });
   return items.length ? '<ul class="byday-legs">' + items.join("") + "</ul>" : "";
 }
