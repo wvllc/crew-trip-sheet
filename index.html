@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1d3f5e">
 </head><body>
-<script>window.TS_BUILD="20261210083706";</script>
+<script>window.TS_BUILD="20261210084752";</script>
 <title>Crew Trip Sheet</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -903,6 +903,7 @@ function renderDuty(t, duty, di, tot) {
   if (fuelFormDuty === duty.id) box.append(fuelStopForm(t, duty, di));
   box.append($("div", { class: "duty-actions" },
     $("button", { class: "small", onclick: () => { const last = duty.legs[duty.legs.length - 1]; duty.legs.push(newLeg(last.to, last.toTz)); queueSave(t); scheduleRender(); } }, "Add leg"),
+    $("button", { class: "small", id: "fpl-" + duty.id, onclick: () => pickFpl(t, duty) }, "Import .fpl"),
     featOn("fuelStops") && duty.legs.some(l => l.from && l.to) ? $("button", { class: "small", onclick: () => { fuelFormDuty = fuelFormDuty === duty.id ? null : duty.id; scheduleRender(); } }, "Add fuel stop") : null,
     ...(t.duties.length > 1 ? confirmButton("duty:" + duty.id, "Remove duty day", () => { keepUndo(t, "Duty day removed"); t.duties.splice(di, 1); queueSave(t); scheduleRender(); }) : [])));
   return box;
@@ -1353,6 +1354,13 @@ function joinAtWaypoint(t, duty, li) {
   syncLegs(t); queueSave(t); scheduleRender();
   if (hold == null) { focusNext = "viadelay-" + a.id + "-" + (list.length - 1 - vias(b).length); toast("Type the hold time at " + list[list.length - 1 - vias(b).length].ident + " in its Delay box."); }
 }
+function setAirportQuiet(duty, leg, li, side, value) {
+  const code = String(value || "").trim().toUpperCase(), a = lookupAirport(code);
+  leg[side] = code; leg[side + "Tz"] = a ? a.tz : ""; delete leg[side + "TzFrom"];
+  const other = side === "from" ? "to" : "from";
+  for (const s2 of [side, other]) if (!leg[s2 + "Tz"] && isWaypointCode(leg[s2])) { const o = s2 === "from" ? "to" : "from"; if (leg[o + "Tz"] && !leg[o + "TzFrom"]) { leg[s2 + "Tz"] = leg[o + "Tz"]; leg[s2 + "TzFrom"] = leg[o]; } }
+  propagateTz(duty, leg, li, side);
+}
 function setAirport(t, duty, leg, li, side, value) {
   const code = value.trim().toUpperCase();
   leg[side] = code;
@@ -1576,6 +1584,54 @@ function copyTripText() {
   try { navigator.clipboard.writeText(text).then(() => toast("Trip copied as text"), fallback); } catch (e) { fallback(); }
 }
 // ---- Scenarios: what-ifs computed from the trip, split holds, fuel stops by groundspeed, and Ask Claude ----
+// ---------- Garmin .fpl import: route only (airports and waypoints with coordinates); no times or fuel in the file ----------
+function parseFpl(xml) {
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) return null;
+  const tag = (el, n) => { const x = el.getElementsByTagNameNS("*", n)[0]; return x ? x.textContent.trim() : ""; };
+  const table = new Map();
+  for (const w of doc.getElementsByTagNameNS("*", "waypoint")) {
+    const id = tag(w, "identifier"); if (!id) continue;
+    const lat = parseFloat(tag(w, "lat")), lon = parseFloat(tag(w, "lon"));
+    table.set(id + "|" + tag(w, "type"), { ident: id, type: tag(w, "type"), lat: isFinite(lat) ? lat : null, lon: isFinite(lon) ? lon : null });
+    if (!table.has(id)) table.set(id, table.get(id + "|" + tag(w, "type")));
+  }
+  const pts = [];
+  for (const rp of doc.getElementsByTagNameNS("*", "route-point")) {
+    const id = tag(rp, "waypoint-identifier"), ty = tag(rp, "waypoint-type");
+    if (id) pts.push(table.get(id + "|" + ty) || table.get(id) || { ident: id, type: ty, lat: null, lon: null });
+  }
+  if (!pts.length) for (const w of table.values()) if (!pts.includes(w)) pts.push(w); // no route section: use the table in order
+  return pts.length >= 2 ? { name: tag(doc, "route-name"), pts } : null;
+}
+function fplLeg(t, duty, plan) {
+  const pts = plan.pts, first = pts[0], last = pts[pts.length - 1];
+  const pos = p => { const a = lookupAirport(p.ident); return p.lat != null ? p : a && a.lat != null ? a : null; };
+  const est = (a, b) => { const d = gcNm(pos(a), pos(b)); return d != null && settings.gsKt ? Math.round(d / settings.gsKt * 60) : null; };
+  // Fill the day's last leg if it's still empty, otherwise add a leg after it.
+  let leg = duty.legs[duty.legs.length - 1];
+  if (leg.to || vias(leg).length || leg.legMin != null) { leg = newLeg(leg.to, leg.toTz); duty.legs.push(leg); }
+  const li = duty.legs.indexOf(leg);
+  setAirportQuiet(duty, leg, li, "from", first.ident);
+  setAirportQuiet(duty, leg, li, "to", last.ident);
+  const list = vias(leg); list.length = 0;
+  for (let i = 1; i < pts.length - 1; i++) list.push({ ident: pts[i].ident, note: "", segMin: est(pts[i - 1], pts[i]), delayMin: null });
+  leg.legMin = est(pts[pts.length - 2], last);
+  if (plan.name && !leg.name) leg.name = plan.name;
+  syncLegs(t); queueSave(t); scheduleRender();
+  const timed = leg.legMin != null;
+  toast("Route added: " + pts.map(p => p.ident).join(" → ") + (timed ? ". Times estimated at " + settings.gsKt + " kt; type the takeoff time." : ". Type the takeoff time and leg times (set a groundspeed in Settings to estimate them)."));
+}
+function pickFpl(t, duty) {
+  const inp = $("input", { type: "file", accept: ".fpl,.xml,application/xml,text/xml,application/octet-stream", style: "display:none" });
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
+    const plan = parseFpl(await f.text());
+    if (!plan) { toast("That file isn't a Garmin .fpl flight plan."); return; }
+    keepUndo(t, "Route imported"); fplLeg(t, duty, plan);
+  };
+  document.body.append(inp); inp.click();
+}
 function gcNm(a, b) {
   if (!a || !b || a.lat == null || b.lat == null) return null;
   const r = Math.PI / 180, la1 = a.lat * r, la2 = b.lat * r, dla = (b.lat - a.lat) * r, dlo = (b.lon - a.lon) * r;
