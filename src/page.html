@@ -765,8 +765,8 @@ function renderMain() {
   const tots = t.duties.map(dutyTotals);
   const summary = $("div", { class: "summary" },
     stat("Duty days", String(t.duties.length)),
-    stat("Duty time", dur(sum(tots.map(x => x.duty)))),
-    stat("Delays", dur(sum(tots.map(x => x.delays)))),
+    stat("Duty time", dur(sum(tots.map(x => x.duty))), sum(tots.map(x => x.duty))),
+    stat("Delays", dur(sum(tots.map(x => x.delays))), sum(tots.map(x => x.delays))),
     stat("Flight", dur(sum(tots.map(x => x.flight))), sum(tots.map(x => x.flightT)) != null ? (sum(tots.map(x => x.flightT)) / 10).toFixed(1) : null));
   document.getElementById("summaryBox").append(summary);
   const od = openDuty(t);
@@ -871,8 +871,8 @@ function renderDuty(t, duty, di, tot) {
 
   // footer
   const foot = $("div", { class: "duty-foot" },
-    $("div", { class: "stat" }, $("span", { class: "label", text: "Duty" }), $("span", { class: "mono", text: dur(tot.duty) })),
-    tot.delays != null ? $("div", { class: "stat" }, $("span", { class: "label", text: "Delays" }), $("span", { class: "mono", text: dur(tot.delays) })) : null,
+    $("div", { class: "stat" }, $("span", { class: "label", text: "Duty" }), $("span", { class: "mono", text: blkText(tot.duty) })),
+    tot.delays != null ? $("div", { class: "stat" }, $("span", { class: "label", text: "Delays" }), $("span", { class: "mono", text: blkText(tot.delays) })) : null,
     $("div", { class: "stat" }, $("span", { class: "label", text: "Flight" }), $("span", { class: "mono", text: blkText(tot.flight, tot.flightT) })),
     $("div", { class: "stat" }, $("span", { class: "label", text: "Legs" }), $("span", { class: "mono", text: String(duty.legs.length) })));
   box.append(foot);
@@ -1231,7 +1231,7 @@ function parseDelay(s) {
   if (/^\d$/.test(s)) return +s * 60;               // one digit = hours: 3 is 3:00
   if ((m = /^(\d{1,2})h$/i.exec(s))) return +m[1] * 60;
   if (/^\d{2}$/.test(s)) return +s;                  // two digits = minutes: 45 is 0:45, 05 is 0:05
-  if ((m = /^(\d{0,2})\.(\d{1,2})$/.exec(s))) return Math.round(parseFloat((m[1] || "0") + "." + m[2]) * 60); // decimal hours: 3.5 is 3:30, 3.25 is 3:15
+  if ((m = /^(\d{0,2})\.(\d)$/.exec(s))) return (+(m[1] || 0)) * 60 + +m[2] * 6; // tenths, as logged: 3.5 is 3:30, 1.4 is 1:24
   if ((m = /^(\d{1,2})(\d{2})$/.exec(s))) { if (+m[2] > 59) return null; return +m[1] * 60 + +m[2]; }
   return null;
 }
@@ -1264,14 +1264,14 @@ function durInput(id, min, placeholder, label, set) {
   // A small hint beside it shows how the digits read: 130 -> = 1:30, 1.4 -> = 1:24.
   const hint = $("span", { class: "dur-hint", "aria-hidden": "true" });
   const show = v => { const m = v ? parseDelay(v) : null; hint.textContent = v && m != null && dur(m) !== v ? "= " + dur(m) : v && m == null ? "?" : ""; };
-  const inp = $("input", { type: "text", class: "hhmm dur", id, value: min != null ? dur(min) : "", placeholder, inputmode: "decimal", maxlength: "5", autocomplete: "off", autocorrect: "off", spellcheck: "false", title: "3 = 3 hours, 3.5 = 3:30, 45 = 45 min, 130 = 1:30", "aria-label": label,
+  const inp = $("input", { type: "text", class: "hhmm dur", id, value: min != null ? dur(min) : "", placeholder, inputmode: "decimal", maxlength: "5", autocomplete: "off", autocorrect: "off", spellcheck: "false", title: "3 = 3 hours, 3.5 = 3:30 (tenths), 45 = 45 min, 130 = 1:30", "aria-label": label,
     oninput: e => show(e.target.value.trim()),
     onchange: e => {
       const raw = e.target.value.trim();
       hint.textContent = "";
       if (!raw) { set(null); return; }
       const m = parseDelay(raw);
-      if (m == null) { toast("Type 3 for 3 hours, 3.5 for 3:30, 45 for 45 minutes, or 130 for 1:30."); scheduleRender(); return; }
+      if (m == null) { toast("Type 3 for 3 hours, 3.5 for 3:30 (tenths, one decimal place), 45 for 45 minutes, or 130 for 1:30."); scheduleRender(); return; }
       e.target.value = dur(m);
       set(m);
     } });
@@ -1565,16 +1565,16 @@ function tripText(t) {
       pts.forEach(({ w, over, leave }) => out.push("    +" + (w.segMin != null ? dur(w.segMin) : "-:--") + " " + (w.ident || "????") + " over " + lineTime(over, null) +
         (w.delayMin ? " delay " + dur(w.delayMin) + " leaves " + lineTime(leave, null) : "") + (w.note ? "  " + w.note : "")));
       out.push("    +" + (l.legMin != null ? dur(l.legMin) : "-:--") + " " + (l.to || "????") + " On " + lineTime(l.on, l.toTz) +
-        "  Flt " + blkText(legFlight(l)) + (legDelay(l) != null ? " (incl. delays " + dur(legDelay(l)) + ")" : ""));
+        "  Flt " + blkText(legFlight(l)) + (legDelay(l) != null ? " (incl. delays " + blkText(legDelay(l)) + ")" : ""));
       { const lf = legFuel(t, l); if (lf.out != null || lf.burn != null) out.push("    Fuel " + fmtFuel(lf.out) + " - " + fmtFuel(lf.burn) + " = land " + fmtFuel(lf.land) + " " + fuelUnit() + (lf.min != null ? "  min " + fmtFuel(lf.min) + (lf.margin != null ? " (" + (lf.margin < 0 ? "-" : "+") + fmtFuel(Math.abs(lf.margin)) + ")" : "") : "")); }
       if (li === duty.legs.length - 1 && l.fuelStop) out.push("  Fuel after landing " + (l.to || "") + " " + lineTime(l.fuelStart, l.toTz) + "-" + lineTime(l.fuelEnd, l.toTz) + " " + dur(l.fuelStart != null && l.fuelEnd != null ? (l.fuelEnd - l.fuelStart) / 60000 : null) + (l.fuelNote && l.fuelNote.trim() ? " " + l.fuelNote.trim().replace(/\n/g, "; ") : ""));
     });
     out.push("  Release " + (tot.release ? lineTime(tot.release.t, last.toTz) + (tot.release.est ? " est" : "") : "----"));
-    out.push("  Duty " + dur(tot.duty) + "  Flight " + blkText(tot.flight, tot.flightT) + (tot.delays != null ? "  Delays " + dur(tot.delays) : ""));
+    out.push("  Duty " + blkText(tot.duty) + "  Flight " + blkText(tot.flight, tot.flightT) + (tot.delays != null ? "  Delays " + blkText(tot.delays) : ""));
     if (duty.notes && duty.notes.trim()) { out.push("  Notes:"); duty.notes.trim().split("\n").forEach(x => out.push("    " + x)); }
   });
   out.push("");
-  out.push("TRIP  " + t.duties.length + " duty days  Duty " + dur(sum(tots.map(x => x.duty))) + "  Flight " + blkText(sum(tots.map(x => x.flight)), sum(tots.map(x => x.flightT))));
+  out.push("TRIP  " + t.duties.length + " duty days  Duty " + blkText(sum(tots.map(x => x.duty))) + "  Flight " + blkText(sum(tots.map(x => x.flight)), sum(tots.map(x => x.flightT))));
   return out.join("\n");
 }
 function copyTripText() {
@@ -1661,7 +1661,7 @@ function scnStats(t) {
   const tots = t.duties.map(dutyTotals), flags = [], rests = [];
   t.duties.forEach((d, i) => {
     const tot = tots[i];
-    if (settings.limitH && tot.duty != null && tot.duty > settings.limitH * 60) flags.push("Day " + (i + 1) + " duty " + dur(tot.duty) + " is over your " + settings.limitH + " h");
+    if (settings.limitH && tot.duty != null && tot.duty > settings.limitH * 60) flags.push("Day " + (i + 1) + " duty " + blkText(tot.duty) + " is over your " + settings.limitH + " h");
     d.legs.forEach((l, li) => { if (li > 0 && d.legs[li - 1].on != null && l.off != null && l.off < d.legs[li - 1].on) flags.push("Day " + (i + 1) + " leg " + (li + 1) + " takes off before the previous landing"); });
     if (i > 0) {
       const pr = dutyRelease(t.duties[i - 1]);
@@ -2244,7 +2244,7 @@ function reportData(t) {
     });
     if (tot.show?.est) flags.push("Day " + (di + 1) + ": show is estimated");
     if (tot.release?.est) flags.push("Day " + (di + 1) + ": release is estimated");
-    if (settings.limitH && tot.duty != null && tot.duty > settings.limitH * 60) flags.push("Day " + (di + 1) + ": duty " + dur(tot.duty) + " is over your " + settings.limitH + " h number");
+    if (settings.limitH && tot.duty != null && tot.duty > settings.limitH * 60) flags.push("Day " + (di + 1) + ": duty " + blkText(tot.duty) + " is over your " + settings.limitH + " h number");
   });
   const withDuty = days.filter(d => d.tot.duty != null);
   const longest = withDuty.reduce((a, d) => (!a || d.tot.duty > a.tot.duty ? d : a), null);
@@ -2273,9 +2273,9 @@ function reportHtml(t) {
   const routeAll = R.days.map(d => d.route).filter(Boolean).join(" / ");
   h.push('<p class="bluf-line">' + esc(R.days.length + " duty day" + (R.days.length === 1 ? "" : "s") + ", " + R.legs + " leg" + (R.legs === 1 ? "" : "s") + ": " + (routeAll || "no legs yet")) + ".</p>");
   h.push('<div class="kv">' +
-    '<div><span>Total duty</span><b>' + esc(dur(R.duty)) + "</b></div>" +
+    '<div><span>Total duty</span><b>' + esc(blkText(R.duty)) + "</b></div>" +
     '<div><span>Total flight</span><b>' + esc(blkText(R.flight, R.flightT)) + "</b></div>" +
-    '<div><span>Delays</span><b>' + esc(R.delays != null ? dur(R.delays) : "0:00") + "</b></div>" +
+    '<div><span>Delays</span><b>' + esc(R.delays != null ? blkText(R.delays) : "0:00") + "</b></div>" +
     '<div><span>Fuel stops</span><b>' + esc(R.fuel.length ? R.fuel.length + " (" + R.fuel.join(", ") + ")" : "0") + "</b></div>" +
     '<div><span>Longest duty day</span><b>' + esc(R.longest ? dur(R.longest.tot.duty) + " (day " + (R.longest.di + 1) + ")" : "—") + "</b></div>" +
     '<div><span>Shortest rest</span><b>' + esc(R.shortestRest ? dur(R.shortestRest.rest) + " (before day " + (R.shortestRest.di + 1) + ")" : "—") + "</b></div>" +
@@ -2285,7 +2285,7 @@ function reportHtml(t) {
   h.push("<b>By day</b><ul>");
   R.days.forEach(({ di, tot, first, last, rest, route }) => {
     h.push("<li>" + (rest != null ? '<span class="mono">Rest ' + esc(dur(rest)) + "</span> · " : "") + "<b>Day " + (di + 1) + "</b> " + esc(tot.show ? rDay(tot.show.t, first?.fromTz) : "") + " · " + esc(route || "no legs") +
-      ' · <span class="mono">show ' + esc(tot.show ? rZ(tot.show.t) : "—") + " · release " + esc(tot.release ? rZ(tot.release.t) : "—") + " · duty " + esc(dur(tot.duty)) + " · flight " + esc(blkText(tot.flight, tot.flightT)) + "</span></li>");
+      ' · <span class="mono">show ' + esc(tot.show ? rZ(tot.show.t) : "—") + " · release " + esc(tot.release ? rZ(tot.release.t) : "—") + " · duty " + esc(blkText(tot.duty)) + " · flight " + esc(blkText(tot.flight, tot.flightT)) + "</span></li>");
   });
   h.push("</ul>");
   if (R.flags.length) { h.push('<b class="flag">Check</b><ul>'); R.flags.forEach(f => h.push('<li class="flag">' + esc(f) + "</li>")); h.push("</ul>"); }
@@ -2304,7 +2304,7 @@ function reportHtml(t) {
       if (li > 0) { const p = duty.legs[li - 1]; const g = p.on != null && l.off != null ? (l.off - p.on) / 60000 : null;
         h.push('<tr class="minor"><td>Ground</td><td>' + esc(p.to || "") + '</td><td colspan="4" class="t">' + esc(dur(g)) + "</td><td>" + esc(p.fuelStop ? "fuel stop" : "") + "</td></tr>"); }
       h.push('<tr class="leg"><td colspan="7">Leg ' + (li + 1) + (l.name ? " · " + esc(l.name) : "") + " · " + esc((l.from || "????") + " → " + (l.to || "????")) +
-        '<span class="mono" style="float:right">flight ' + esc(blkText(legFlight(l))) + (legDelay(l) != null ? " incl. delays " + esc(dur(legDelay(l))) : "") + "</span></td></tr>");
+        '<span class="mono" style="float:right">flight ' + esc(blkText(legFlight(l))) + (legDelay(l) != null ? " incl. delays " + esc(blkText(legDelay(l))) : "") + "</span></td></tr>");
       if (li === 0 && l.preFuel) {
         row("", "Fuel start", l.from, l.preFuelStart, l.fromTz, "before takeoff");
         row("", "Fuel done", l.from, l.preFuelEnd, l.fromTz, (l.preFuelStart != null && l.preFuelEnd != null ? "fueling " + dur((l.preFuelEnd - l.preFuelStart) / 60000) : "") + (l.preFuelNote && l.preFuelNote.trim() ? " · " + l.preFuelNote.trim().replace(/\n/g, "; ") : ""));
@@ -2325,7 +2325,7 @@ function reportHtml(t) {
     });
     row("", "Release", last?.to, tot.release ? tot.release.t : null, last?.toTz, "", tot.release?.est);
     h.push("</tbody></table>");
-    h.push('<p class="totals">Duty ' + esc(dur(tot.duty)) + " · Flight " + esc(blkText(tot.flight, tot.flightT)) + (tot.delays != null ? " · Delays " + esc(dur(tot.delays)) : "") + " · Legs " + duty.legs.length + "</p>");
+    h.push('<p class="totals">Duty ' + esc(blkText(tot.duty)) + " · Flight " + esc(blkText(tot.flight, tot.flightT)) + (tot.delays != null ? " · Delays " + esc(blkText(tot.delays)) : "") + " · Legs " + duty.legs.length + "</p>");
     if (duty.notes && duty.notes.trim()) h.push('<p class="notes"><strong>Notes</strong><br>' + esc(duty.notes.trim()).replace(/\n/g, "<br>") + "</p>");
     h.push("</div>");
   });
@@ -2337,7 +2337,7 @@ function reportBlufText(t) {
   const R = reportData(t), o = [];
   o.push((t.name || "Trip").toUpperCase() + " — REPORT", "", "BLUF");
   o.push("  " + R.days.length + " duty days, " + R.legs + " legs: " + R.days.map(d => d.route).filter(Boolean).join(" / "));
-  o.push("  Duty " + dur(R.duty) + "  Flight " + blkText(R.flight, R.flightT) + "  Delays " + (R.delays != null ? dur(R.delays) : "0:00") + "  Fuel stops " + (R.fuel.length ? R.fuel.join(", ") : "none"));
+  o.push("  Duty " + blkText(R.duty) + "  Flight " + blkText(R.flight, R.flightT) + "  Delays " + (R.delays != null ? blkText(R.delays) : "0:00") + "  Fuel stops " + (R.fuel.length ? R.fuel.join(", ") : "none"));
   if (R.longest) o.push("  Longest duty day " + dur(R.longest.tot.duty) + " (day " + (R.longest.di + 1) + ")");
   if (R.shortestRest) o.push("  Shortest rest " + dur(R.shortestRest.rest) + " (before day " + (R.shortestRest.di + 1) + ")");
   const fs = R.firstDay?.tot.show, lr = R.lastDay?.tot.release;
