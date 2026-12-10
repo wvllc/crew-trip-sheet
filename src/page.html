@@ -137,6 +137,7 @@ button.danger { color: var(--warn); border-color: var(--warn); }
   .report-paper { box-shadow: none; padding: 0; max-width: none; }
 }
 .ev .times .zone { color: var(--local); font-weight: 600; font-size: 13px; letter-spacing: .03em; margin-left: -6px; min-width: 2.6em; }
+.ev .hint { color: var(--muted); font-size: 12px; line-height: 1.3; }
 .ev .times .day { color: var(--muted); font-family: var(--font-body); font-size: 12px; }
 .ev.est .times { opacity: .75; }
 .ev .err { color: var(--warn); font-size: 12px; font-family: var(--font-body); }
@@ -170,6 +171,13 @@ input.via-delay { width: 5em; font-family: var(--font-mono); text-align: center;
 .leg-head .apt-info select { font-size: 12px; padding: 2px 4px; }
 .leg-foot { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 4px 14px 2px; font-size: 13px; color: var(--muted); align-items: center; }
 .leg-foot .mono { color: var(--ink); }
+.fuelplan { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; padding: 8px 14px 4px; border-top: 1px dashed var(--rule); margin-top: 6px; }
+.fuelplan label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.fuelplan .fp-head { flex-basis: 100%; }
+.fuelplan input { width: 5.6em; font-family: var(--font-mono); text-align: right; }
+.fuelplan .fp-out { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); min-width: 9em; }
+.fuelplan .fp-out .mono { color: var(--ink); font-size: 15px; }
+.fuelplan .chip { align-self: flex-start; }
 .ground { margin: 0 14px; padding: 6px 10px; border-left: 3px solid var(--rule); font-size: 13px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ground.fuel { border-left-color: var(--local); }
 .ground .mono { color: var(--ink); }
@@ -300,6 +308,7 @@ textarea { width: 100%; min-height: 10em; font-family: var(--font-mono); font-si
       <label>Show before first takeoff (min)<input type="number" id="setShow" min="0" max="240" step="5"></label>
       <label>Enter times in<select id="setEntry"><option value="L">Local (airport time)</option><option value="Z">Zulu</option></select></label>
       <label>Release after last landing (min)<input type="number" id="setRel" min="0" max="240" step="5"></label>
+      <label>Fuel planning units<select id="setFuelUnit"><option value="lb">Pounds (lb)</option><option value="gal">Gallons (gal)</option><option value="kg">Kilograms (kg)</option></select></label>
       <label>Fueling time for new fuel stops (min)<input type="number" id="setFuel" min="5" max="240" step="5"></label>
       <label>Groundspeed for estimates (kt, blank = off)<input type="number" id="setGs" min="60" max="600" step="10"></label>
       <label>Your duty-day limit (h, blank = off)<input type="number" id="setLimit" min="0" max="24" step="0.5"></label>
@@ -828,6 +837,7 @@ function renderDuty(t, duty, di, tot) {
           if (leg.fuelStop) focusNext = "t-" + leg.id + "-fuelStart"; queueSave(t); scheduleRender(); } }),
         li === duty.legs.length - 1 ? "Fuel after landing at " + (leg.to || "arrival") : "Fuel stop at " + (leg.to || "arrival")),
       ...(duty.legs.length > 1 ? confirmButton("leg:" + leg.id, "Remove leg", () => { keepUndo(t, "Leg removed"); duty.legs.splice(li, 1); queueSave(t); scheduleRender(); }) : [])));
+    if (featOn("fuelPlan") || legFuel(t, leg).any) legBox.append(fuelPlanRow(t, leg));
     box.append(legBox);
     if (leg.fuelStop) {
       const fs = leg.fuelStart, fe = leg.fuelEnd;
@@ -887,14 +897,45 @@ const INFO_KINDS = [
   { key: "fuelcards", title: "Fuel card", add: "Add another fuel card", fields: [["name", "Fuel card", "Card or program"], ["acct", "Account / last 4", "Last 4"], ["phone", "Phone", "Card support", "tel"]] },
   { key: "customs", title: "Customs", add: "Add another customs stop", fields: [["apt", "Airport", "ICAO"], ["name", "Customs office", "Office"], ["phone", "Phone", "Phone", "tel"], ["note", "Notes", "eAPIS filed, hours, advance notice"]] },
 ];
+// ---------- fuel planning (per leg: takeoff fuel, flight fuel, minimum; landing fuel worked out) ----------
+// Blank takeoff fuel carries the previous leg's landing fuel when no fuel was taken in between; a blank minimum carries the last one typed.
+// It only compares against the pilot's own minimum; it never says whether a leg is legal or safe.
+function fuelUnit() { return settings.fuelUnit || "lb"; }
+function fmtFuel(v) { return v == null ? "—" : Math.round(v).toLocaleString("en-US"); }
+function parseFuel(v) { const n = parseFloat(String(v || "").replace(/[^\d.]/g, "")); return isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : null; }
+function legFuel(t, leg) {
+  const all = t.duties.flatMap(d => d.legs), i = all.indexOf(leg);
+  let out = leg.fuelOut ?? null, outCarried = false;
+  if (out == null && i > 0 && !all[i - 1].fuelStop && !leg.preFuel) { const pf = legFuel(t, all[i - 1]); if (pf.land != null) { out = pf.land; outCarried = true; } }
+  let min = leg.fuelReq ?? null, minCarried = false;
+  for (let k = i - 1; min == null && k >= 0; k--) if (all[k].fuelReq != null) { min = all[k].fuelReq; minCarried = true; }
+  const burn = leg.fuelBurn ?? null;
+  const land = out != null && burn != null ? out - burn : null;
+  return { out, outCarried, burn, min, minCarried, land, margin: land != null && min != null ? land - min : null, any: leg.fuelOut != null || burn != null || leg.fuelReq != null };
+}
+function fuelPlanRow(t, leg) {
+  const f = legFuel(t, leg), u = fuelUnit();
+  const box = (key, label, val, ph) => $("label", {}, label,
+    $("input", { type: "text", id: "fp-" + key + "-" + leg.id, inputmode: "decimal", autocomplete: "off", maxlength: "9", value: leg[key] != null ? fmtFuel(leg[key]) : "", placeholder: ph,
+      "aria-label": label + " in " + u + ", leg " + (leg.from || "") + " to " + (leg.to || ""),
+      onchange: e => { leg[key] = parseFuel(e.target.value); queueSave(t); scheduleRender(); } }));
+  return $("div", { class: "fuelplan" },
+    $("div", { class: "fp-head label", text: "Fuel (" + u + ")" }),
+    box("fuelOut", "Takeoff", leg.fuelOut, f.outCarried ? fmtFuel(f.out) : "0"),
+    box("fuelBurn", "Flight", leg.fuelBurn, "0"),
+    box("fuelReq", "Minimum", leg.fuelReq, f.minCarried ? fmtFuel(f.min) : "0"),
+    $("div", { class: "fp-out" }, "Landing fuel", $("span", { class: "mono", text: f.land != null ? fmtFuel(f.land) + " " + u : "—" }),
+      f.margin != null ? $("span", { class: f.margin < 0 ? "chip warn" : "chip ok", text: f.margin < 0 ? fmtFuel(-f.margin) + " below your minimum" : fmtFuel(f.margin) + " above your minimum" }) : null,
+      f.outCarried ? $("small", { text: "takeoff fuel carried from the last landing" }) : null));
+}
 // Features a person can turn off (Settings → Features). Off only hides empty parts; filled-in data always shows.
 const FEATURES = [
   ["aircraft", "Aircraft"], ["crew", "Crew"], ["contacts", "Contacts"], ["fbos", "FBOs"], ["cars", "Car rental"], ["hotels", "Hotels"],
   ["ground", "Ground equipment"], ["fuelcards", "Fuel cards"], ["customs", "Customs"],
   ["tripNotes", "Trip notes"], ["dayNotes", "Day notes"], ["fuelStops", "Fuel stops"], ["fuelNotes", "Fuel notes"],
-  ["waypoints", "Waypoints & holds"], ["scenarios", "Scenarios"]
+  ["waypoints", "Waypoints & holds"], ["fuelPlan", "Fuel planning"], ["scenarios", "Scenarios"]
 ];
-const SIMPLE_ON = ["fuelStops", "dayNotes"];
+const SIMPLE_ON = ["fuelStops", "dayNotes", "fuelPlan"];
 function featOn(k) { return !(settings.off && settings.off[k]); }
 function setFeatures(all) {
   settings.off = {};
@@ -1138,7 +1179,9 @@ function legHead(t, duty, leg, li) {
     const code = leg[side], tz = leg[side + "Tz"];
     if (!code) continue;
     const line = $("div", null, $("span", { class: "mono", text: code.toUpperCase() + " " }), aptInfo(code, tz));
-    if (tz) line.append(" · " + tz.replace(/_/g, " ") + " (" + tzAbbr(Date.now(), tz) + ")");
+    if (tz && leg[side + "TzFrom"]) line.append(" · zone from " + leg[side + "TzFrom"] + " (" + tzAbbr(Date.now(), tz) + ") ",
+      $("button", { class: "small", type: "button", onclick: () => { leg[side + "Tz"] = ""; delete leg[side + "TzFrom"]; queueSave(t); scheduleRender(); } }, "Change"));
+    else if (tz) line.append(" · " + tz.replace(/_/g, " ") + " (" + tzAbbr(Date.now(), tz) + ")");
     else {
       const sel = $("select", { id: "tz-" + side + "-" + leg.id, "aria-label": "Time zone for " + code, onchange: e => { leg[side + "Tz"] = e.target.value; propagateTz(duty, leg, li, side); queueSave(t); scheduleRender(); } },
         $("option", { value: "", text: "Pick time zone…" }), ...ALL_TZ.map(z => $("option", { value: z, text: z.replace(/_/g, " ") })));
@@ -1271,7 +1314,12 @@ function setAirport(t, duty, leg, li, side, value) {
   leg[side] = code;
   const a = lookupAirport(code);
   leg[side + "Tz"] = a ? a.tz : "";
-  propagateTz(duty, leg, li, side);
+  delete leg[side + "TzFrom"];
+  // A five-letter waypoint has no zone of its own: borrow the zone of the airport at the other end, labeled.
+  const other = side === "from" ? "to" : "from";
+  const borrow = s => { if (!leg[s + "Tz"] && leg[s] && leg[s].length === 5 && !lookupAirport(leg[s]) && airportsReady) { const o = s === "from" ? "to" : "from"; if (leg[o + "Tz"] && !leg[o + "TzFrom"]) { leg[s + "Tz"] = leg[o + "Tz"]; leg[s + "TzFrom"] = leg[o]; } } };
+  borrow(side); borrow(other);
+  propagateTz(duty, leg, li, side); if (leg[other + "TzFrom"]) propagateTz(duty, leg, li, other);
   queueSave(t); scheduleRender();
 }
 function propagateTz(duty, leg, li, side) {
@@ -1328,10 +1376,10 @@ function eventRow(t, duty, evs, idx, computed) {
       onchange: ev => { clearTimeout(liveTimer); if (ev.target.value === ev.target.defaultValue && /^(fuelStart|fuelEnd|preFuelStart|preFuelEnd)$/.test(e.field)) return; setEventTime(t, duty, idx, ev.target.value); } });
   const row = $("div", { class: "ev" + (val == null && computed && computed.est ? " est" : "") },
     $("span", { class: "name", text: e.label }, $("small", { text: e.sub })), input);
-  if (e.kind === "on" && val == null) row.append($("span", { class: "day", text: e.obj.off == null ? "Enter takeoff and leg time" : "Enter the leg time" }));
+  if (e.kind === "on" && val == null) row.append($("span", { class: "hint", text: e.obj.off == null ? "Fills in from takeoff + leg time" : "Fills in once you enter the leg time" }));
   else if (zEntry()) row.append(val != null ? timePair(val, e.tz, false, true) : (computed ? timePair(computed.t, e.tz, computed.est, true) : timePair(null, e.tz, false, true)));
   else if (!e.tz && (e.apt || "").length) row.append(val != null ? timePair(val, e.tz, false, true) : $("span", { class: "err", text: "Pick this airport's time zone above to enter local times." }));
-  else if (!e.apt) row.append(val != null ? timePair(val, e.tz, false, true) : $("span", { class: "err", text: "Enter the airport first." }));
+  else if (!e.apt) row.append(val != null ? timePair(val, e.tz, false, true) : $("span", { class: "hint", text: "Type the airport first" }));
   else row.append(val != null ? timePair(val, e.tz, false, true) : (computed ? timePair(computed.t, e.tz, computed.est, true) : timePair(null, e.tz, false, true)));
   const at = val != null ? val : (computed ? computed.t : null);
   const sh = dutyShow(duty);
@@ -1460,6 +1508,7 @@ function tripText(t) {
         (w.delayMin ? " delay " + dur(w.delayMin) + " leaves " + lineTime(leave, null) : "") + (w.note ? "  " + w.note : "")));
       out.push("    +" + (l.legMin != null ? dur(l.legMin) : "-:--") + " " + (l.to || "????") + " On " + lineTime(l.on, l.toTz) +
         "  Flt " + blkText(legFlight(l)) + (legDelay(l) != null ? " (incl. delays " + dur(legDelay(l)) + ")" : ""));
+      { const lf = legFuel(t, l); if (lf.out != null || lf.burn != null) out.push("    Fuel " + fmtFuel(lf.out) + " - " + fmtFuel(lf.burn) + " = land " + fmtFuel(lf.land) + " " + fuelUnit() + (lf.min != null ? "  min " + fmtFuel(lf.min) + (lf.margin != null ? " (" + (lf.margin < 0 ? "-" : "+") + fmtFuel(Math.abs(lf.margin)) + ")" : "") : "")); }
       if (li === duty.legs.length - 1 && l.fuelStop) out.push("  Fuel after landing " + (l.to || "") + " " + lineTime(l.fuelStart, l.toTz) + "-" + lineTime(l.fuelEnd, l.toTz) + " " + dur(l.fuelStart != null && l.fuelEnd != null ? (l.fuelEnd - l.fuelStart) / 60000 : null) + (l.fuelNote && l.fuelNote.trim() ? " " + l.fuelNote.trim().replace(/\n/g, "; ") : ""));
     });
     out.push("  Release " + (tot.release ? lineTime(tot.release.t, last.toTz) + (tot.release.est ? " est" : "") : "----"));
@@ -2085,6 +2134,7 @@ function reportData(t) {
       vias(l).forEach((w, wi) => { if (w.segMin == null && l.off != null) flags.push(nm + ": no en-route time to " + (w.ident || "waypoint " + (wi + 1))); });
       if (li > 0) { const p = duty.legs[li - 1]; if (p.on != null && l.off != null && l.off < p.on) flags.push(nm + ": takes off before the previous leg lands"); }
       if (l.fuelStop && (l.fuelStart == null || l.fuelEnd == null)) flags.push(nm + ": fuel stop at " + (l.to || "?") + " has no fueling times");
+      { const lf = legFuel(t, l); if (lf.margin != null && lf.margin < 0) flags.push(nm + ": landing fuel " + fmtFuel(lf.land) + " " + fuelUnit() + " is " + fmtFuel(-lf.margin) + " below your minimum"); }
     });
     if (tot.show?.est) flags.push("Day " + (di + 1) + ": show is estimated");
     if (tot.release?.est) flags.push("Day " + (di + 1) + ": release is estimated");
@@ -2153,14 +2203,15 @@ function reportHtml(t) {
         row("", "Fuel start", l.from, l.preFuelStart, l.fromTz, "before takeoff");
         row("", "Fuel done", l.from, l.preFuelEnd, l.fromTz, (l.preFuelStart != null && l.preFuelEnd != null ? "fueling " + dur((l.preFuelEnd - l.preFuelStart) / 60000) : "") + (l.preFuelNote && l.preFuelNote.trim() ? " · " + l.preFuelNote.trim().replace(/\n/g, "; ") : ""));
       }
-      row("", "Takeoff", l.from, l.off, l.fromTz, "");
+      const lf = legFuel(t, l), fu = " " + fuelUnit();
+      row("", "Takeoff", l.from, l.off, l.fromTz, lf.out != null ? "fuel " + fmtFuel(lf.out) + fu + (lf.outCarried ? " (carried)" : "") : "");
       legPoints(l).forEach(({ w, over, leave }) => {
         h.push('<tr class="minor"><td>En route</td><td></td><td colspan="4" class="t">' + esc(w.segMin != null ? dur(w.segMin) : "—") + "</td><td></td></tr>");
         row("", "Over " + (w.ident || "waypoint"), w.ident, over, l.fromTz, w.note || "");
         if (w.delayMin) row("", "Leave " + (w.ident || "waypoint"), w.ident, leave, l.fromTz, "delay " + dur(w.delayMin));
       });
       h.push('<tr class="minor"><td>En route</td><td></td><td colspan="4" class="t">' + esc(l.legMin != null ? dur(l.legMin) : "—") + "</td><td></td></tr>");
-      row("", "Landing", l.to, l.on, l.toTz, "calculated");
+      row("", "Landing", l.to, l.on, l.toTz, "calculated" + (lf.land != null ? " · fuel " + fmtFuel(lf.land) + fu + (lf.burn != null ? " (burn " + fmtFuel(lf.burn) + ")" : "") + (lf.min != null ? " · min " + fmtFuel(lf.min) : "") : ""));
       if (l.fuelStop) {
         row("", "Fuel start", l.to, l.fuelStart, l.toTz, "");
         row("", "Fuel done", l.to, l.fuelEnd, l.toTz, (l.fuelStart != null && l.fuelEnd != null ? "fueling " + dur((l.fuelEnd - l.fuelStart) / 60000) : "") + (l.fuelNote && l.fuelNote.trim() ? " · " + l.fuelNote.trim().replace(/\n/g, "; ") : ""));
@@ -2466,11 +2517,13 @@ function syncSettingsInputs() {
   document.getElementById("setEntry").value = zEntry() ? "Z" : "L";
   const g = document.getElementById("setGs"); if (document.activeElement !== g) g.value = settings.gsKt ?? "";
   const fm = document.getElementById("setFuel"); if (document.activeElement !== fm) fm.value = settings.fuelMin ?? 60;
+  document.getElementById("setFuelUnit").value = fuelUnit();
   if (!document.getElementById("featuresBox").contains(document.activeElement)) renderFeatures();
 }
 document.getElementById("setShow").addEventListener("change", e => { const v = Math.max(0, Math.min(240, +e.target.value || 0)); settings.showMin = v; saveSettings(); scheduleRender(); });
 document.getElementById("setRel").addEventListener("change", e => { const v = Math.max(0, Math.min(240, +e.target.value || 0)); settings.relMin = v; saveSettings(); scheduleRender(); });
 document.getElementById("setLimit").addEventListener("change", e => { const v = e.target.value === "" ? null : Math.max(0, Math.min(24, +e.target.value)); settings.limitH = v || null; saveSettings(); scheduleRender(); });
+document.getElementById("setFuelUnit").addEventListener("change", e => { settings.fuelUnit = e.target.value; saveSettings(); scheduleRender(); });
 document.getElementById("setFuel").addEventListener("change", e => { settings.fuelMin = Math.max(5, Math.min(240, +e.target.value || 60)); saveSettings(); scheduleRender(); });
 document.getElementById("setGs").addEventListener("change", e => { const v = e.target.value === "" ? null : Math.max(60, Math.min(600, +e.target.value || 0)); settings.gsKt = v || null; saveSettings(); scheduleRender(); });
 document.getElementById("setEntry").addEventListener("change", e => { settings.entryMode = e.target.value === "Z" ? "Z" : "L"; saveSettings(); scheduleRender(); toast(zEntry() ? "Type times in Zulu now." : "Type times in local airport time now."); });
