@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1d3f5e">
 </head><body>
-<script>window.TS_BUILD="20261210085535";</script>
+<script>window.TS_BUILD="20261210085639";</script>
 <title>Crew Trip Sheet</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1239,6 +1239,7 @@ function parseDelay(s) {
   let m;
   if ((m = /^(\d{1,2})[:h](\d{1,2})$/.exec(s))) { if (+m[2] > 59) return null; return +m[1] * 60 + +m[2]; }
   if (/^\d{1,2}$/.test(s)) return +s;
+  if ((m = /^(\d{0,2})\.(\d)$/.exec(s))) return Math.round((+(m[1] || 0) + +m[2] / 10) * 60);
   if ((m = /^(\d{1,2})(\d{2})$/.exec(s))) { if (+m[2] > 59) return null; return +m[1] * 60 + +m[2]; }
   return null;
 }
@@ -1267,12 +1268,21 @@ function routeLine(leg) {
   return $("div", { class: "via-route mono" }, [leg.from || "FROM", ...list.map(w => w.ident || "····"), leg.to || "TO"].join(" → "));
 }
 function durInput(id, min, placeholder, label, set) {
-  return $("input", { type: "text", class: "hhmm dur", id, value: min != null ? dur(min) : "", placeholder, inputmode: "numeric", maxlength: "5", autocomplete: "off", title: "2:10, 210, or 45 for minutes", "aria-label": label,
+  return $("input", { type: "text", class: "hhmm dur", id, value: min != null ? dur(min) : "", placeholder, inputmode: "decimal", maxlength: "5", autocomplete: "off", title: "Type digits: 125 = 1:25, 45 = 45 min, or tenths: 1.4", "aria-label": label,
+    // Digits only: the colon goes in by itself (1 2 5 shows 1:25). A decimal like 1.4 is hours and tenths.
+    oninput: e => {
+      if (e.inputType && e.inputType.startsWith("delete")) return;
+      const el = e.target, v = el.value;
+      if (v.includes(".")) return;
+      const d = v.replace(/\D/g, "").slice(0, 4);
+      const nv = d.length <= 2 ? d : d.slice(0, d.length - 2) + ":" + d.slice(-2);
+      if (nv !== v) { el.value = nv; try { el.setSelectionRange(nv.length, nv.length); } catch (err) {} }
+    },
     onchange: e => {
       const raw = e.target.value.trim();
       if (!raw) { set(null); return; }
       const m = parseDelay(raw);
-      if (m == null) { toast("Type a time like 2:10, 210, or 45 for minutes."); scheduleRender(); return; }
+      if (m == null) { toast("Type digits like 125 for 1:25, 45 for 45 minutes, or 1.4 for tenths."); scheduleRender(); return; }
       set(m);
     } });
 }
