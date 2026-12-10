@@ -60,6 +60,8 @@ button.small { padding: 3px 9px; font-size: 13px; }
 input[type="text"], input[type="date"], input[type="number"], select {
   background: var(--field); border: 1px solid var(--rule); border-radius: 5px; padding: 6px 8px; min-width: 0;
 }
+.dur-wrap { display: inline-flex; align-items: center; gap: 4px; }
+.dur-hint { font-family: var(--font-mono); font-size: .8em; color: var(--muted); }
 input.hhmm { width: 4.6em; font-family: var(--font-mono); text-align: center; letter-spacing: .04em; }
 .tripname-field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 14em; min-width: 0; }
 input.legname { flex: 1 1 12em; max-width: 22em; font-family: var(--font-label); font-weight: 600; }
@@ -1256,23 +1258,23 @@ function routeLine(leg) {
   return $("div", { class: "via-route mono" }, [leg.from || "FROM", ...list.map(w => w.ident || "····"), leg.to || "TO"].join(" → "));
 }
 function durInput(id, min, placeholder, label, set) {
-  return $("input", { type: "text", class: "hhmm dur", id, value: min != null ? dur(min) : "", placeholder, inputmode: "decimal", maxlength: "5", autocomplete: "off", title: "Type digits: 125 = 1:25, 45 = 45 min, or tenths: 1.4", "aria-label": label,
-    // Digits only: the colon goes in by itself (1 2 5 shows 1:25). A decimal like 1.4 is hours and tenths.
-    oninput: e => {
-      if (e.inputType && e.inputType.startsWith("delete")) return;
-      const el = e.target, v = el.value;
-      if (v.includes(".")) return;
-      const d = v.replace(/\D/g, "").slice(0, 4);
-      const nv = d.length <= 2 ? d : d.slice(0, d.length - 2) + ":" + d.slice(-2);
-      if (nv !== v) { el.value = nv; try { el.setSelectionRange(nv.length, nv.length); } catch (err) {} }
-    },
+  // Never rewrite the box while typing (iPhone keyboards misbehave when the value changes under them).
+  // A small hint beside it shows how the digits read: 130 -> = 1:30, 1.4 -> = 1:24.
+  const hint = $("span", { class: "dur-hint", "aria-hidden": "true" });
+  const show = v => { const m = v ? parseDelay(v) : null; hint.textContent = v && m != null && dur(m) !== v ? "= " + dur(m) : v && m == null ? "?" : ""; };
+  const inp = $("input", { type: "text", class: "hhmm dur", id, value: min != null ? dur(min) : "", placeholder, inputmode: "decimal", maxlength: "5", autocomplete: "off", autocorrect: "off", spellcheck: "false", title: "Type digits: 130 = 1:30, 45 = 45 min, or tenths: 1.4", "aria-label": label,
+    oninput: e => show(e.target.value.trim()),
     onchange: e => {
       const raw = e.target.value.trim();
+      hint.textContent = "";
       if (!raw) { set(null); return; }
       const m = parseDelay(raw);
-      if (m == null) { toast("Type digits like 125 for 1:25, 45 for 45 minutes, or 1.4 for tenths."); scheduleRender(); return; }
+      if (m == null) { toast("Type digits like 130 for 1:30, 45 for 45 minutes, or 1.4 for tenths."); scheduleRender(); return; }
+      e.target.value = dur(m);
       set(m);
     } });
+  const wrap = $("span", { class: "dur-wrap" }, inp, hint); wrap.input = inp;
+  return wrap;
 }
 // A waypoint has no zone of its own: show local at the departure airport, and at the arrival airport too when that zone differs.
 function wptTimes(ms, leg) {
@@ -1470,7 +1472,7 @@ let liveTimer = null;
 function fuelLenInput(t, duty, li, pre) {
   const L = duty.legs[li];
   const s0 = pre ? L.preFuelStart : L.fuelStart, e0 = pre ? L.preFuelEnd : L.fuelEnd;
-  const inp = durInput("fuellen-" + (pre ? "pre-" : "") + L.id, s0 != null && e0 != null ? (e0 - s0) / 60000 : null, "H:MM", "Fueling time", m => {
+  const wrap = durInput("fuellen-" + (pre ? "pre-" : "") + L.id, s0 != null && e0 != null ? (e0 - s0) / 60000 : null, "H:MM", "Fueling time", m => {
     if (m == null || m <= 0) { scheduleRender(); return; }
     keepUndo(t, "Fueling time set to " + dur(m));
     if (pre) L.preFuelMin = m; else L.fuelMin = m;
@@ -1478,6 +1480,7 @@ function fuelLenInput(t, duty, li, pre) {
     if (pre ? L.off == null : L.on == null) toast(pre ? "Enter the takeoff time and the fuel times will fill in." : "Enter the leg's takeoff and time and the fuel times will fill in.");
     queueSave(t); scheduleRender();
   });
+  const inp = wrap.input;
   const cur0 = s0 != null && e0 != null ? (e0 - s0) / 60000 : null;
   inp.addEventListener("input", () => {
     clearTimeout(liveTimer);
@@ -1486,7 +1489,7 @@ function fuelLenInput(t, duty, li, pre) {
     liveTimer = setTimeout(() => { if (inp.isConnected && inp.value.trim() === v) inp.dispatchEvent(new Event("change")); }, 700);
   });
   inp.addEventListener("change", () => clearTimeout(liveTimer), true);
-  return inp;
+  return wrap;
 }
 function setEventTime(t, duty, idx, raw) {
   const evs = dutyEvents(duty); const e = evs[idx];

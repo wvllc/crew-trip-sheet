@@ -1,6 +1,6 @@
 // Keeps the trip sheet working with no signal. The page comes from the network when it can (3 s at most),
 // everything else from the cache at once, refreshed in the background.
-const CACHE = "trip-sheet-20261210085639";
+const CACHE = "trip-sheet-20261210090304";
 const CORE = ["./", "index.html", "airports.json", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
