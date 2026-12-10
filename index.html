@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1d3f5e">
 </head><body>
-<script>window.TS_BUILD="20261210090653";</script>
+<script>window.TS_BUILD="20261210090709";</script>
 <title>Crew Trip Sheet</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1243,7 +1243,7 @@ function parseDelay(s) {
   if (/^\d$/.test(s)) return +s * 60;               // one digit = hours: 3 is 3:00
   if ((m = /^(\d{1,2})h$/i.exec(s))) return +m[1] * 60;
   if (/^\d{2}$/.test(s)) return +s;                  // two digits = minutes: 45 is 0:45, 05 is 0:05
-  if ((m = /^(\d{0,2})\.(\d)$/.exec(s))) return Math.round((+(m[1] || 0) + +m[2] / 10) * 60);
+  if ((m = /^(\d{0,2})\.(\d{1,2})$/.exec(s))) return Math.round(parseFloat((m[1] || "0") + "." + m[2]) * 60); // decimal hours: 3.5 is 3:30, 3.25 is 3:15
   if ((m = /^(\d{1,2})(\d{2})$/.exec(s))) { if (+m[2] > 59) return null; return +m[1] * 60 + +m[2]; }
   return null;
 }
@@ -1276,14 +1276,14 @@ function durInput(id, min, placeholder, label, set) {
   // A small hint beside it shows how the digits read: 130 -> = 1:30, 1.4 -> = 1:24.
   const hint = $("span", { class: "dur-hint", "aria-hidden": "true" });
   const show = v => { const m = v ? parseDelay(v) : null; hint.textContent = v && m != null && dur(m) !== v ? "= " + dur(m) : v && m == null ? "?" : ""; };
-  const inp = $("input", { type: "text", class: "hhmm dur", id, value: min != null ? dur(min) : "", placeholder, inputmode: "decimal", maxlength: "5", autocomplete: "off", autocorrect: "off", spellcheck: "false", title: "3 = 3 hours, 45 = 45 min, 130 = 1:30, 1.4 = 1:24", "aria-label": label,
+  const inp = $("input", { type: "text", class: "hhmm dur", id, value: min != null ? dur(min) : "", placeholder, inputmode: "decimal", maxlength: "5", autocomplete: "off", autocorrect: "off", spellcheck: "false", title: "3 = 3 hours, 3.5 = 3:30, 45 = 45 min, 130 = 1:30", "aria-label": label,
     oninput: e => show(e.target.value.trim()),
     onchange: e => {
       const raw = e.target.value.trim();
       hint.textContent = "";
       if (!raw) { set(null); return; }
       const m = parseDelay(raw);
-      if (m == null) { toast("Type 3 for 3 hours, 45 for 45 minutes, 130 for 1:30, or 1.4 for tenths."); scheduleRender(); return; }
+      if (m == null) { toast("Type 3 for 3 hours, 3.5 for 3:30, 45 for 45 minutes, or 130 for 1:30."); scheduleRender(); return; }
       e.target.value = dur(m);
       set(m);
     } });
