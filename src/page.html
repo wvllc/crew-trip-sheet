@@ -818,7 +818,7 @@ function renderDuty(t, duty, di, tot) {
         box.append($("div", { class: "ground wpt-join" },
           $("span", { class: "label", text: prev.to + " is a waypoint, not a stop" }),
           $("button", { class: "small primary", type: "button", id: "join-" + leg.id, onclick: () => joinAtWaypoint(t, duty, li) },
-            "Make it one leg: " + (prev.from || "?") + " → " + prev.to + " → " + (leg.to || "?")),
+            "Make it one leg: " + (prev.from || "?") + " > " + prev.to + " > " + (leg.to || "?")),
           $("span", { class: "scn-sub", text: "The time between the two legs becomes the delay at " + prev.to + "." })));
         // fall through to draw the next leg as it is until they combine
       } else
@@ -1259,7 +1259,7 @@ function vias(leg) {
 function routeLine(leg) {
   const list = vias(leg);
   if (!list.length) return null;
-  return $("div", { class: "via-route mono" }, [leg.from || "FROM", ...list.map(w => w.ident || "····"), leg.to || "TO"].join(" → "));
+  return $("div", { class: "via-route mono" }, [leg.from || "FROM", ...list.map(w => w.ident || "····"), leg.to || "TO"].join(" > "));
 }
 function durInput(id, min, placeholder, label, set) {
   // Never rewrite the box while typing (iPhone keyboards misbehave when the value changes under them).
@@ -1309,7 +1309,7 @@ function legTimeline(t, duty, evs, offIdx, onIdx, leg) {
   list.forEach((w, i) => {
     const prevName = i === 0 ? (leg.from || "departure") : (list[i - 1].ident || "WPT " + i);
     tl.append($("div", { class: "seg" },
-      $("span", { class: "name" }, "En route", $("small", { text: prevName + " → " + (w.ident || "WPT " + (i + 1)) })),
+      $("span", { class: "name" }, "En route", $("small", { text: prevName + " > " + (w.ident || "WPT " + (i + 1)) })),
       durInput("viaseg-" + leg.id + "-" + i, w.segMin, "H:MM", "Time from " + prevName + " to waypoint " + (i + 1), m => { w.segMin = m; save(); })));
     const p = pts[i];
     tl.append($("div", { class: "wpt" },
@@ -1328,7 +1328,7 @@ function legTimeline(t, duty, evs, offIdx, onIdx, leg) {
   });
   const lastName = list.length ? (list[list.length - 1].ident || "WPT " + list.length) : (leg.from || "departure");
   tl.append($("div", { class: "seg" },
-    $("span", { class: "name" }, "En route", $("small", { text: lastName + " → " + (leg.to || "arrival") })),
+    $("span", { class: "name" }, "En route", $("small", { text: lastName + " > " + (leg.to || "arrival") })),
     durInput("legtime-" + leg.id, leg.legMin, "H:MM", "Time from " + lastName + " to " + (leg.to || "arrival"), m => { leg.legMin = m; save(); }),
     (() => {
       if (list.length) return null;
@@ -1628,7 +1628,7 @@ function fplLeg(t, duty, plan) {
   if (plan.name && !leg.name) leg.name = plan.name;
   syncLegs(t); queueSave(t); scheduleRender();
   const timed = leg.legMin != null;
-  toast("Route added: " + pts.map(p => p.ident).join(" → ") + (timed ? ". Times estimated at " + settings.gsKt + " kt; type the takeoff time." : ". Type the takeoff time and leg times (set a groundspeed in Settings to estimate them)."));
+  toast("Route added: " + pts.map(p => p.ident).join(" > ") + (timed ? ". Times estimated at " + settings.gsKt + " kt; type the takeoff time." : ". Type the takeoff time and leg times (set a groundspeed in Settings to estimate them)."));
 }
 function pickFpl(t, duty) {
   const inp = $("input", { type: "file", accept: ".fpl,.xml,application/xml,text/xml,application/octet-stream", style: "display:none" });
@@ -2040,7 +2040,7 @@ function renderScenarios() {
         const fl = "Flight day " + A + " " + blkText(dayFlight(c, h.n)) + ", day " + B + " " + blkText(dayFlight(c, h.n + 1)) + ".";
         const what = dur(a) + " over " + h.ident + " on day " + A + ", " + dur(h.D - a) + " on day " + B + ".";
         const N0 = c.duties[h.n + 1]?.legs[0];
-        const how = h.D - a > 0 ? " Day " + B + " starts " + apt + " → " + h.ident + " → " + apt + ", " + dur(back) + " each way" + (N0 && N0.fuelStop ? ", then fuel at " + apt + " (" + dur((N0.fuelEnd - N0.fuelStart) / 60000) + ")." : ".") : "";
+        const how = h.D - a > 0 ? " Day " + B + " starts " + apt + " > " + h.ident + " > " + apt + ", " + dur(back) + " each way" + (N0 && N0.fuelStop ? ", then fuel at " + apt + " (" + dur((N0.fuelEnd - N0.fuelStart) / 60000) + ")." : ".") : "";
         return scnRow(label, c, (why ? why + " " : "") + what + how + " " + fl);
       };
       const rows = [
@@ -2234,7 +2234,7 @@ function reportData(t) {
   const days = t.duties.map((duty, di) => {
     const tot = tots[di], first = duty.legs[0], last = duty.legs[duty.legs.length - 1];
     const rest = di > 0 ? (() => { const pr = dutyRelease(t.duties[di - 1]); return pr && tot.show ? (tot.show.t - pr.t) / 60000 : null; })() : null;
-    const route = duty.legs.length ? [duty.legs[0].from || "????", ...duty.legs.map(l => l.to || "????")].join("–") : "";
+    const route = duty.legs.length ? [duty.legs[0].from || "????", ...duty.legs.map(l => l.to || "????")].join(" > ") : "";
     return { duty, di, tot, first, last, rest, route };
   });
   const flags = [];
@@ -2269,7 +2269,7 @@ function byDayLegs(t, duty) {
   const fuelLine = (where, a, b) => '<li class="fuel">Refuel ' + esc(where || "") + ' <span class="mono">' + esc(a == null && b == null ? "times not set" : z(a) + "–" + z(b)) + (a != null && b != null ? " (" + dur((b - a) / 60000) + ")" : "") + "</span></li>";
   duty.legs.forEach((l, li) => {
     if (li === 0 && l.preFuel) items.push(fuelLine(l.from, l.preFuelStart, l.preFuelEnd));
-    const route = [l.from || "????", ...vias(l).map(w => w.ident + (w.delayMin ? " [delay " + dur(w.delayMin) + "]" : "")), l.to || "????"].join(" → ");
+    const route = [l.from || "????", ...vias(l).map(w => w.ident + (w.delayMin ? " [delay " + dur(w.delayMin) + "]" : "")), l.to || "????"].join(" > ");
     const lf = legFuel(t, l), fu = " " + fuelUnit();
     const fuel = lf.out != null || lf.land != null ? " · fuel " + (lf.out != null ? fmtFuel(lf.out) : "—") + "→" + (lf.land != null ? fmtFuel(lf.land) : "—") + fu : "";
     items.push('<li>Leg ' + (li + 1) + " · " + esc(route) + '<br><span class="mono">off ' + esc(z(l.off)) + " · on " + esc(z(l.on)) + " · flight " + esc(blkText(legFlight(l))) + esc(fuel) + "</span></li>");
@@ -2283,7 +2283,7 @@ function reportHtml(t) {
   const span = fShow ? rDay(fShow.t, R.firstDay.first?.fromTz) + (lRel && R.days.length > 1 ? " – " + rDay(lRel.t, R.lastDay.last?.toTz) : "") : "";
   h.push('<div class="rpt">');
   h.push("<h1>" + esc(t.name || "Trip") + "</h1>");
-  h.push('<p class="sub">Crew trip report' + (span ? " · " + esc(span) : "") + " · prepared " + esc(hhmm(Date.now(), "UTC")) + "Z " + esc(dayLabel(Date.now(), "UTC")) + "</p>");
+  h.push('<p class="sub">' + (span ? esc(span) + " · " : "") + "prepared " + esc(hhmm(Date.now(), "UTC")) + "Z " + esc(dayLabel(Date.now(), "UTC")) + "</p>");
   // BLUF
   const il = infoLines(t);
   if (il.length) h.push('<p class="notes"><strong>Trip info</strong><br>' + il.map(x => "<b>" + esc(x.kind) + "</b> " + esc(x.text)).join("<br>") + "</p>");
@@ -2324,7 +2324,7 @@ function reportHtml(t) {
     duty.legs.forEach((l, li) => {
       if (li > 0) { const p = duty.legs[li - 1]; const g = p.on != null && l.off != null ? (l.off - p.on) / 60000 : null;
         h.push('<tr class="minor"><td>Ground</td><td>' + esc(p.to || "") + '</td><td colspan="4" class="t">' + esc(dur(g)) + "</td><td>" + esc(p.fuelStop ? "fuel stop" : "") + "</td></tr>"); }
-      h.push('<tr class="leg"><td colspan="7">Leg ' + (li + 1) + (l.name ? " · " + esc(l.name) : "") + " · " + esc((l.from || "????") + " → " + (l.to || "????")) +
+      h.push('<tr class="leg"><td colspan="7">Leg ' + (li + 1) + (l.name ? " · " + esc(l.name) : "") + " · " + esc((l.from || "????") + " > " + (l.to || "????")) +
         '<span class="mono" style="float:right">flight ' + esc(blkText(legFlight(l))) + (legDelay(l) != null ? " incl. delays " + esc(blkText(legDelay(l))) : "") + "</span></td></tr>");
       if (li === 0 && l.preFuel) {
         row("", "Fuel start", l.from, l.preFuelStart, l.fromTz, "before takeoff");
