@@ -2186,7 +2186,7 @@ const REPORT_CSS = `
 .rpt ul { margin: 4px 0 0; padding-left: 18px; }
 .rpt li { margin: 2px 0; }
 .rpt ul.byday-legs { margin: 2px 0 6px; padding-left: 16px; font-size: 12px; color: #2b3138; }
-.rpt ul.byday-legs li { margin: 1px 0; list-style: circle; }
+.rpt ul.byday-legs li { margin: 5px 0; list-style: circle; line-height: 1.35; }
 .rpt ul.byday-legs li.fuel { color: #5a636e; }
 .rpt li.rest-line { list-style: none; margin: 4px 0 4px -18px; color: #5a636e; font-style: italic; }
 .rpt table { width: 100%; border-collapse: collapse; margin: 4px 0 6px; }
@@ -2272,7 +2272,7 @@ function byDayLegs(t, duty) {
     const route = [l.from || "????", ...vias(l).map(w => w.ident + (w.delayMin ? " [delay " + dur(w.delayMin) + "]" : "")), l.to || "????"].join(" → ");
     const lf = legFuel(t, l), fu = " " + fuelUnit();
     const fuel = lf.out != null || lf.land != null ? " · fuel " + (lf.out != null ? fmtFuel(lf.out) : "—") + "→" + (lf.land != null ? fmtFuel(lf.land) : "—") + fu : "";
-    items.push('<li>Leg ' + (li + 1) + " · " + esc(route) + ' · <span class="mono">off ' + esc(z(l.off)) + " · on " + esc(z(l.on)) + " · flight " + esc(blkText(legFlight(l))) + esc(fuel) + "</span></li>");
+    items.push('<li>Leg ' + (li + 1) + " · " + esc(route) + '<br><span class="mono">off ' + esc(z(l.off)) + " · on " + esc(z(l.on)) + " · flight " + esc(blkText(legFlight(l))) + esc(fuel) + "</span></li>");
     if (l.fuelStop) items.push(fuelLine(l.to, l.fuelStart, l.fuelEnd));
   });
   return items.length ? '<ul class="byday-legs">' + items.join("") + "</ul>" : "";
