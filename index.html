@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1d3f5e">
 </head><body>
-<script>window.TS_BUILD="20261210111446";</script>
+<script>window.TS_BUILD="20261210111908";</script>
 <title>Crew Trip Sheet</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2362,7 +2362,6 @@ function reportHtml(t) {
     if (duty.notes && duty.notes.trim()) h.push('<p class="notes"><strong>Notes</strong><br>' + esc(duty.notes.trim()).replace(/\n/g, "<br>") + "</p>");
     h.push("</div>");
   });
-  h.push('<p class="foot">Waypoint local times use the departure airport\'s zone. "est" = estimated from your show/release offsets. This report adds up times; it does not judge Part 91, 117 or 135 legality.</p>');
   h.push("</div>");
   return h.join("");
 }

@@ -2350,7 +2350,6 @@ function reportHtml(t) {
     if (duty.notes && duty.notes.trim()) h.push('<p class="notes"><strong>Notes</strong><br>' + esc(duty.notes.trim()).replace(/\n/g, "<br>") + "</p>");
     h.push("</div>");
   });
-  h.push('<p class="foot">Waypoint local times use the departure airport\'s zone. "est" = estimated from your show/release offsets. This report adds up times; it does not judge Part 91, 117 or 135 legality.</p>');
   h.push("</div>");
   return h.join("");
 }
