@@ -927,7 +927,8 @@ function legFuel(t, leg) {
   for (let k = i - 1; min == null && k >= 0; k--) if (all[k].fuelReq != null) { min = all[k].fuelReq; minCarried = true; }
   const burn = leg.fuelBurn ?? null;
   const land = out != null && burn != null ? out - burn : null;
-  return { out, outCarried, burn, min, minCarried, land, margin: land != null && min != null ? land - min : null, any: leg.fuelOut != null || burn != null || leg.fuelReq != null };
+  return { out, outCarried, burn, min, minCarried, land, margin: land != null && min != null ? land - min : null,
+    need: burn != null && min != null ? burn + min : null, any: leg.fuelOut != null || burn != null || leg.fuelReq != null };
 }
 function fuelPlanRow(t, leg) {
   const f = legFuel(t, leg), u = fuelUnit();
@@ -941,7 +942,9 @@ function fuelPlanRow(t, leg) {
     box("fuelBurn", "Flight", leg.fuelBurn, "0"),
     box("fuelReq", "Minimum", leg.fuelReq, f.minCarried ? fmtFuel(f.min) : "0"),
     $("div", { class: "fp-out" }, "Landing fuel", $("span", { class: "mono", text: f.land != null ? fmtFuel(f.land) + " " + u : "—" }),
-      f.margin != null ? $("span", { class: f.margin < 0 ? "chip warn" : "chip ok", text: f.margin < 0 ? fmtFuel(-f.margin) + " below your minimum" : fmtFuel(f.margin) + " above your minimum" }) : null,
+      f.margin != null ? $("span", { class: f.margin < 0 ? "chip warn" : "chip ok", text: f.margin < 0 ? "Need " + fmtFuel(-f.margin) + " " + u + " more" : f.margin === 0 ? "Exactly your minimum" : fmtFuel(f.margin) + " " + u + " extra" })
+        : f.need != null && f.out == null ? $("span", { class: "chip warn", text: "Need " + fmtFuel(f.need) + " " + u + " for takeoff" }) : null,
+      f.need != null && f.out != null ? $("small", { text: "Needed at takeoff: " + fmtFuel(f.need) + " " + u + " (flight + minimum)" }) : null,
       f.outCarried ? $("small", { text: "takeoff fuel carried from the last landing" }) : null));
 }
 // Features a person can turn off (Settings → Features). Off only hides empty parts; filled-in data always shows.
@@ -2222,7 +2225,7 @@ function reportData(t) {
       vias(l).forEach((w, wi) => { if (w.segMin == null && l.off != null) flags.push(nm + ": no en-route time to " + (w.ident || "waypoint " + (wi + 1))); });
       if (li > 0) { const p = duty.legs[li - 1]; if (p.on != null && l.off != null && l.off < p.on) flags.push(nm + ": takes off before the previous leg lands"); }
       if (l.fuelStop && (l.fuelStart == null || l.fuelEnd == null)) flags.push(nm + ": fuel stop at " + (l.to || "?") + " has no fueling times");
-      { const lf = legFuel(t, l); if (lf.margin != null && lf.margin < 0) flags.push(nm + ": landing fuel " + fmtFuel(lf.land) + " " + fuelUnit() + " is " + fmtFuel(-lf.margin) + " below your minimum"); }
+      { const lf = legFuel(t, l); if (lf.margin != null && lf.margin < 0) flags.push(nm + ": needs " + fmtFuel(-lf.margin) + " " + fuelUnit() + " more fuel at takeoff (" + fmtFuel(lf.need) + " needed, " + fmtFuel(lf.out) + " planned)"); }
     });
     if (tot.show?.est) flags.push("Day " + (di + 1) + ": show is estimated");
     if (tot.release?.est) flags.push("Day " + (di + 1) + ": release is estimated");
