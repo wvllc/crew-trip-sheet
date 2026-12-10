@@ -814,6 +814,15 @@ function renderDuty(t, duty, di, tot) {
       const a = prev.on, b = leg.off;
       const g = a != null && b != null ? (b - a) / 60000 : null;
       const fuel = !!prev.fuelStop;
+      // A leg that "lands" at a five-letter waypoint (an orbit or hold point) isn't a ground stop: offer to make it one leg with the waypoint and its hold time.
+      if (isWaypointCode(prev.to) && leg.from === prev.to) {
+        box.append($("div", { class: "ground wpt-join" },
+          $("span", { class: "label", text: prev.to + " is a waypoint, not a stop" }),
+          $("button", { class: "small primary", type: "button", id: "join-" + leg.id, onclick: () => joinAtWaypoint(t, duty, li) },
+            "Make it one leg: " + (prev.from || "?") + " → " + prev.to + " → " + (leg.to || "?")),
+          $("span", { class: "scn-sub", text: "The time between the two legs becomes the hold at " + prev.to + "." })));
+        // fall through to draw the next leg as it is until they combine
+      } else
       box.append($("div", { class: "ground" + (fuel ? " fuel" : "") },
         $("span", { class: "label", text: "Ground " + (prev.to || "") + (prev.name || leg.name ? " · " + (prev.name || "Leg " + li) + " → " + (leg.name || "Leg " + (li + 1)) : "") }), $("span", { class: "mono", text: dur(g) }),
         fuel ? $("span", { class: "chip fuel", text: "Fuel stop" }) : null,
@@ -1189,6 +1198,7 @@ function legHead(t, duty, leg, li) {
   for (const side of ["from", "to"]) {
     const code = leg[side], tz = leg[side + "Tz"];
     if (!code) continue;
+    if (side === "to" && code === leg.from && tz && tz === leg.fromTz) continue; // round trip: the airport is already listed
     const line = $("div", null, $("span", { class: "mono", text: code.toUpperCase() + " " }), aptInfo(code, tz));
     if (tz && leg[side + "TzFrom"]) line.append(" · zone from " + leg[side + "TzFrom"] + " (" + tzAbbr(Date.now(), tz) + ") ",
       $("button", { class: "small", type: "button", onclick: () => { leg[side + "Tz"] = ""; delete leg[side + "TzFrom"]; queueSave(t); scheduleRender(); } }, "Change"));
@@ -1319,6 +1329,22 @@ function legTimeline(t, duty, evs, offIdx, onIdx, leg) {
     d != null ? " + delays " : null, d != null ? $("span", { class: "mono", text: dur(d) }) : null,
     d != null ? " = " : null, d != null ? $("span", { class: "mono", text: dur(segs + leg.legMin + d) }) : null));
   return tl;
+}
+function isWaypointCode(code) { return !!code && code.length === 5 && airportsReady && !lookupAirport(code); }
+function joinAtWaypoint(t, duty, li) {
+  const a = duty.legs[li - 1], b = duty.legs[li];
+  keepUndo(t, "Legs combined");
+  const hold = a.on != null && b.off != null && b.off > a.on ? Math.round((b.off - a.on) / 60000) : null;
+  const list = vias(a);
+  list.push({ ident: a.to, note: "", segMin: a.legMin ?? null, delayMin: hold }, ...vias(b));
+  Object.assign(a, { to: b.to, toTz: b.toTz, legMin: b.legMin ?? null, on: null });
+  delete a.toTzFrom; if (b.toTzFrom) a.toTzFrom = b.toTzFrom;
+  for (const k of ["fuelStop", "fuelStart", "fuelEnd", "fuelMin", "fuelNote"]) { if (b[k] !== undefined) a[k] = b[k]; else delete a[k]; }
+  if (a.fuelBurn != null && b.fuelBurn != null) a.fuelBurn = a.fuelBurn + b.fuelBurn; else if (b.fuelBurn != null) a.fuelBurn = b.fuelBurn;
+  if (a.fuelReq == null && b.fuelReq != null) a.fuelReq = b.fuelReq;
+  duty.legs.splice(li, 1);
+  syncLegs(t); queueSave(t); scheduleRender();
+  if (hold == null) { focusNext = "viadelay-" + a.id + "-" + (list.length - 1 - vias(b).length); toast("Type the hold time at " + list[list.length - 1 - vias(b).length].ident + " in its Delay box."); }
 }
 function setAirport(t, duty, leg, li, side, value) {
   const code = value.trim().toUpperCase();
