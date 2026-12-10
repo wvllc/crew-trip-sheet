@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1d3f5e">
 </head><body>
-<script>window.TS_BUILD="20261210094750";</script>
+<script>window.TS_BUILD="20261210100338";</script>
 <title>Crew Trip Sheet</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2200,6 +2200,7 @@ const REPORT_CSS = `
 .rpt ul.byday-legs { margin: 2px 0 6px; padding-left: 16px; font-size: 12px; color: #2b3138; }
 .rpt ul.byday-legs li { margin: 1px 0; list-style: circle; }
 .rpt ul.byday-legs li.fuel { color: #5a636e; }
+.rpt li.rest-line { list-style: none; margin: 4px 0 4px -18px; color: #5a636e; font-style: italic; }
 .rpt table { width: 100%; border-collapse: collapse; margin: 4px 0 6px; }
 .rpt th { text-align: left; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: #5a636e; border-bottom: 1px solid #b8bfc7; padding: 3px 6px; }
 .rpt td { border-bottom: 1px solid #e3e7eb; padding: 3px 6px; vertical-align: top; }
@@ -2315,7 +2316,8 @@ function reportHtml(t) {
     "</div>");
   h.push("<b>By day</b><ul>");
   R.days.forEach(({ duty, di, tot, first, last, rest, route }) => {
-    h.push("<li>" + (rest != null ? '<span class="mono">Rest ' + esc(dur(rest)) + "</span> · " : "") + "<b>Day " + (di + 1) + "</b> " + esc(tot.show ? rDay(tot.show.t, first?.fromTz) : "") + " · " + esc(route || "no legs") +
+    if (rest != null) h.push('<li class="rest-line"><span class="mono">Rest ' + esc(blkText(rest)) + "</span></li>");
+    h.push("<li>" + "<b>Day " + (di + 1) + "</b> " + esc(tot.show ? rDay(tot.show.t, first?.fromTz) : "") + " · " + esc(route || "no legs") +
       ' · <span class="mono">show ' + esc(tot.show ? rZ(tot.show.t) : "—") + " · release " + esc(tot.release ? rZ(tot.release.t) : "—") + " · duty " + esc(blkText(tot.duty)) + " · flight " + esc(blkText(tot.flight, tot.flightT)) + "</span>" + byDayLegs(t, duty) + "</li>");
   });
   h.push("</ul>");
