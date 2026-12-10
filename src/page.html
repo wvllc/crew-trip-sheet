@@ -2185,6 +2185,9 @@ const REPORT_CSS = `
 .rpt .kv div b { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 15px; font-weight: 600; }
 .rpt ul { margin: 4px 0 0; padding-left: 18px; }
 .rpt li { margin: 2px 0; }
+.rpt ul.byday-legs { margin: 2px 0 6px; padding-left: 16px; font-size: 12px; color: #2b3138; }
+.rpt ul.byday-legs li { margin: 1px 0; list-style: circle; }
+.rpt ul.byday-legs li.fuel { color: #5a636e; }
 .rpt table { width: 100%; border-collapse: collapse; margin: 4px 0 6px; }
 .rpt th { text-align: left; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: #5a636e; border-bottom: 1px solid #b8bfc7; padding: 3px 6px; }
 .rpt td { border-bottom: 1px solid #e3e7eb; padding: 3px 6px; vertical-align: top; }
@@ -2259,6 +2262,20 @@ function reportData(t) {
   return { t, days, flags, longest, shortestRest, fuel, legs, firstDay, lastDay,
     duty: sum(tots.map(x => x.duty)), flight: sum(tots.map(x => x.flight)), flightT: sum(tots.map(x => x.flightT)), delays: sum(tots.map(x => x.delays)) };
 }
+// By day: every leg and refuel event for the day, one line each.
+function byDayLegs(t, duty) {
+  const z = ms => ms != null ? rZ(ms) : "—", items = [];
+  const fuelLine = (where, a, b, note) => '<li class="fuel">Refuel ' + esc(where || "") + ' <span class="mono">' + esc(z(a) + "–" + z(b)) + (a != null && b != null ? " (" + dur((b - a) / 60000) + ")" : "") + "</span>" + (note && note.trim() ? " · " + esc(note.trim().replace(/\n/g, "; ")) : "") + "</li>";
+  duty.legs.forEach((l, li) => {
+    if (li === 0 && l.preFuel) items.push(fuelLine(l.from, l.preFuelStart, l.preFuelEnd, l.preFuelNote));
+    const route = [l.from || "????", ...vias(l).map(w => w.ident + (w.delayMin ? " (" + blkText(w.delayMin) + ")" : "")), l.to || "????"].join(" → ");
+    const lf = legFuel(t, l), fu = " " + fuelUnit();
+    const fuel = lf.out != null || lf.land != null ? " · fuel " + (lf.out != null ? fmtFuel(lf.out) : "—") + "→" + (lf.land != null ? fmtFuel(lf.land) : "—") + fu : "";
+    items.push('<li>Leg ' + (li + 1) + (l.name ? " · " + esc(l.name) : "") + " · " + esc(route) + ' · <span class="mono">off ' + esc(z(l.off)) + " · on " + esc(z(l.on)) + " · flight " + esc(blkText(legFlight(l))) + esc(fuel) + "</span></li>");
+    if (l.fuelStop) items.push(fuelLine(l.to, l.fuelStart, l.fuelEnd, l.fuelNote));
+  });
+  return items.length ? '<ul class="byday-legs">' + items.join("") + "</ul>" : "";
+}
 function reportHtml(t) {
   const R = reportData(t), h = [];
   const fShow = R.firstDay?.tot.show, lRel = R.lastDay?.tot.release;
@@ -2285,9 +2302,9 @@ function reportHtml(t) {
     '<div><span>Last release</span><b>' + esc(lRel ? rZ(lRel.t) : "—") + "</b> " + esc(lRel ? rL(lRel.t, R.lastDay.last?.toTz) : "") + "</div>" +
     "</div>");
   h.push("<b>By day</b><ul>");
-  R.days.forEach(({ di, tot, first, last, rest, route }) => {
+  R.days.forEach(({ duty, di, tot, first, last, rest, route }) => {
     h.push("<li>" + (rest != null ? '<span class="mono">Rest ' + esc(dur(rest)) + "</span> · " : "") + "<b>Day " + (di + 1) + "</b> " + esc(tot.show ? rDay(tot.show.t, first?.fromTz) : "") + " · " + esc(route || "no legs") +
-      ' · <span class="mono">show ' + esc(tot.show ? rZ(tot.show.t) : "—") + " · release " + esc(tot.release ? rZ(tot.release.t) : "—") + " · duty " + esc(blkText(tot.duty)) + " · flight " + esc(blkText(tot.flight, tot.flightT)) + "</span></li>");
+      ' · <span class="mono">show ' + esc(tot.show ? rZ(tot.show.t) : "—") + " · release " + esc(tot.release ? rZ(tot.release.t) : "—") + " · duty " + esc(blkText(tot.duty)) + " · flight " + esc(blkText(tot.flight, tot.flightT)) + "</span>" + byDayLegs(t, duty) + "</li>");
   });
   h.push("</ul>");
   if (R.flags.length) { h.push('<b class="flag">Check</b><ul>'); R.flags.forEach(f => h.push('<li class="flag">' + esc(f) + "</li>")); h.push("</ul>"); }
